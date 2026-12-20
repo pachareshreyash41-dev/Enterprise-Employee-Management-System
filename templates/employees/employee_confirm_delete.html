@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block header_actions %}
+  <a class="btn btn-outline-secondary" href="{{ employee.get_absolute_url }}">
+    <i class="bi bi-arrow-left me-1"></i>Back to profile
+  </a>
+{% endblock %}
+
+{% block content %}
+{# Counts are looked up once each. The first four block deletion because those links are PROTECT #}
+{% with attendance=employee.attendance_records.count leaves=employee.leave_requests.count balances=employee.leave_balances.count payrolls=employee.payrolls.count reports=employee.direct_reports.count heads=employee.headed_departments.count %}
+  <div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+          <div class="d-flex align-items-center gap-3 mb-4">
+            {% if employee.photo %}
+              <img src="{{ employee.photo.url }}" alt="" class="avatar-sm rounded-circle">
+            {% else %}
+              <span class="avatar-sm avatar-sm-initials rounded-circle" aria-hidden="true">{{ employee.initials }}</span>
+            {% endif %}
+            <div>
+              <div class="fw-semibold">{{ employee.full_name }}</div>
+              <div class="small text-body-secondary">
+                {{ employee.employee_id }} &middot; {{ employee.department.name }} &middot; {{ employee.get_status_display }}
+              </div>
+            </div>
+          </div>
+
+          {% if employee.user_id == user.pk %}
+            <div class="alert alert-warning py-2 small">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>This is the employee record linked to your own login.
+            </div>
+          {% endif %}
+
+          {% if attendance or leaves or balances or payrolls %}
+            <div class="alert alert-warning">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>
+              <strong>This employee cannot be deleted</strong> because they have attendance, leave or
+              payroll history, which must be kept. Deactivate them instead.
+            </div>
+          {% else %}
+            <div class="alert alert-danger">
+              <i class="bi bi-exclamation-octagon-fill me-2"></i>
+              <strong>This permanently deletes {{ employee.full_name }}.</strong> It cannot be undone.
+              If they have left the company, deactivate them instead.
+            </div>
+          {% endif %}
+
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr><th scope="col">Linked records</th><th scope="col" class="text-end">Count</th><th scope="col">Effect</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Attendance records</td><td class="text-end">{{ attendance }}</td>
+                <td>{% if attendance %}<span class="text-danger">Blocks deletion</span>{% endif %}</td>
+              </tr>
+              <tr>
+                <td>Leave requests</td><td class="text-end">{{ leaves }}</td>
+                <td>{% if leaves %}<span class="text-danger">Blocks deletion</span>{% endif %}</td>
+              </tr>
+              <tr>
+                <td>Leave balances</td><td class="text-end">{{ balances }}</td>
+                <td>{% if balances %}<span class="text-danger">Blocks deletion</span>{% endif %}</td>
+              </tr>
+              <tr>
+                <td>Payroll records</td><td class="text-end">{{ payrolls }}</td>
+                <td>{% if payrolls %}<span class="text-danger">Blocks deletion</span>{% endif %}</td>
+              </tr>
+              <tr>
+                <td>Direct reports</td><td class="text-end">{{ reports }}</td>
+                <td>{% if reports %}<span class="text-body-secondary">Left with no manager</span>{% endif %}</td>
+              </tr>
+              <tr>
+                <td>Departments headed</td><td class="text-end">{{ heads }}</td>
+                <td>{% if heads %}<span class="text-body-secondary">Head post left empty</span>{% endif %}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          {% if attendance or leaves or balances or payrolls %}
+
+            <div class="d-flex flex-wrap gap-2">
+              {% if employee.is_active and employee.user_id != user.pk %}
+                {# No fields sent: exit date defaults to today and the status becomes Inactive #}
+                <form method="post" action="{% url 'employees:deactivate' employee.pk %}"
+                      data-confirm="Deactivate {{ employee.full_name }} with today as the last working day?">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-warning">
+                    <i class="bi bi-person-dash me-1"></i>Deactivate instead
+                  </button>
+                </form>
+              {% endif %}
+              <a href="{{ employee.get_absolute_url }}" class="btn btn-outline-secondary">Back to profile</a>
+            </div>
+
+          {% else %}
+
+            <p class="small text-body-secondary">
+              Their photo is removed too. The linked login account, if any, is not deleted.
+              Remove or deactivate it in Django admin.
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+              <form method="post"
+                    data-confirm="Permanently delete {{ employee.full_name }}? This cannot be undone.">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger">
+                  <i class="bi bi-trash me-1"></i>Delete permanently
+                </button>
+              </form>
+              {% if employee.is_active and employee.user_id != user.pk %}
+                <form method="post" action="{% url 'employees:deactivate' employee.pk %}"
+                      data-confirm="Deactivate {{ employee.full_name }} with today as the last working day?">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-outline-warning">Deactivate instead</button>
+                </form>
+              {% endif %}
+              <a href="{{ employee.get_absolute_url }}" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+
+          {% endif %}
+
+        </div>
+      </div>
+    </div>
+  </div>
+{% endwith %}
+{% endblock %}

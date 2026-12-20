@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  {% if is_manager %}
+    <a class="btn btn-outline-secondary" href="{% url 'employees:list' %}">
+      <i class="bi bi-arrow-left me-1"></i>All employees
+    </a>
+  {% endif %}
+  {% if can_edit %}
+    <a class="btn btn-primary" href="{% url 'employees:update' employee.pk %}">
+      <i class="bi bi-pencil-square me-1"></i>Edit
+    </a>
+    {% if employee.is_active and not is_own_profile %}
+      <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#deactivateModal">
+        <i class="bi bi-person-dash me-1"></i>Deactivate
+      </button>
+    {% endif %}
+  {% endif %}
+  {% if can_delete %}
+    <a class="btn btn-outline-danger" href="{% url 'employees:delete' employee.pk %}">
+      <i class="bi bi-trash me-1"></i>Delete
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+  {% if not employee.is_active %}
+    <div class="alert alert-secondary d-flex align-items-start gap-2">
+      <i class="bi bi-info-circle-fill"></i>
+      <div>
+        This employee is <strong>{{ employee.get_status_display|lower }}</strong>{% if employee.date_of_exit %}
+        since {{ employee.date_of_exit|date:"d M Y" }}{% endif %}.
+        {% if can_edit %}
+          Linked login access is switched off. To bring them back, edit the record, set the status
+          to Active and clear the exit date.
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="row g-3">
+
+    {# ================= Left column ================= #}
+    <div class="col-lg-4">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-body text-center p-4">
+          {% if employee.photo %}
+            <img src="{{ employee.photo.url }}" alt="Photo of {{ employee.full_name }}" class="profile-avatar rounded-circle">
+          {% else %}
+            <span class="profile-avatar profile-avatar-initials rounded-circle" aria-hidden="true">{{ employee.initials }}</span>
+          {% endif %}
+
+          <h2 class="h5 mt-3 mb-0">{{ employee.full_name }}</h2>
+          <div class="text-body-secondary">{{ employee.designation }}</div>
+
+          <div class="mt-2 d-flex justify-content-center flex-wrap gap-1">
+            <span class="badge text-bg-light border">{{ employee.employee_id }}</span>
+            <span class="badge text-bg-{{ employee.status|status_badge }}">{{ employee.get_status_display }}</span>
+            {% if is_own_profile %}<span class="badge text-bg-primary">This is you</span>{% endif %}
+          </div>
+
+          {% for department in employee.headed_departments.all %}
+            <div class="small mt-2">
+              <i class="bi bi-award me-1"></i>Head of
+              {% if is_manager %}
+                <a href="{{ department.get_absolute_url }}">{{ department.name }}</a>
+              {% else %}
+                {{ department.name }}
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Related records</h2></div>
+        <div class="list-group list-group-flush">
+          <a class="list-group-item list-group-item-action" href="{% url 'attendance:list' %}?q={{ employee.employee_id|urlencode }}">
+            <i class="bi bi-calendar-check me-2"></i>Attendance
+          </a>
+          <a class="list-group-item list-group-item-action" href="{% url 'leaves:list' %}?q={{ employee.employee_id|urlencode }}">
+            <i class="bi bi-calendar2-week me-2"></i>Leave requests
+          </a>
+          {% if can_edit or is_own_profile %}
+            <a class="list-group-item list-group-item-action" href="{% url 'payroll:list' %}?q={{ employee.employee_id|urlencode }}">
+              <i class="bi bi-cash-stack me-2"></i>{% if can_edit %}Payroll{% else %}My payslips{% endif %}
+            </a>
+          {% endif %}
+        </div>
+      </div>
+
+    </div>
+
+    {# ================= Right column ================= #}
+    <div class="col-lg-8">
+
+      {# ---------- Job ---------- #}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Job details</h2></div>
+        <div class="card-body">
+          <dl class="row gy-2 mb-0 detail-list">
+            <dt class="col-sm-4">Department</dt>
+            <dd class="col-sm-8 mb-0">
+              {% if is_manager %}
+                <a href="{{ employee.department.get_absolute_url }}">{{ employee.department.name }}</a>
+              {% else %}
+                {{ employee.department.name }}
+              {% endif %}
+            </dd>
+
+            <dt class="col-sm-4">Designation</dt>
+            <dd class="col-sm-8 mb-0">{{ employee.designation }}</dd>
+
+            <dt class="col-sm-4">Employment type</dt>
+            <dd class="col-sm-8 mb-0">{{ employee.get_employment_type_display }}</dd>
+
+            <dt class="col-sm-4">Reporting manager</dt>
+            <dd class="col-sm-8 mb-0">
+              {% if employee.manager %}
+                {% if can_edit %}
+                  <a href="{{ employee.manager.get_absolute_url }}">{{ employee.manager.full_name }}</a>
+                {% else %}
+                  {{ employee.manager.full_name }}
+                {% endif %}
+              {% else %}
+                <span class="text-body-secondary">None</span>
+              {% endif %}
+            </dd>
+
+            <dt class="col-sm-4">Date of joining</dt>
+            <dd class="col-sm-8 mb-0">
+              {{ employee.date_of_joining|date:"d M Y" }}
+              <span class="text-body-secondary">({{ employee.tenure }})</span>
+            </dd>
+
+            {% if employee.date_of_exit %}
+              <dt class="col-sm-4">Exit date</dt>
+              <dd class="col-sm-8 mb-0">{{ employee.date_of_exit|date:"d M Y" }}</dd>
+            {% endif %}
+
+            {% if can_edit %}
+              <dt class="col-sm-4">Login account</dt>
+              <dd class="col-sm-8 mb-0">
+                {% if employee.user %}
+                  {{ employee.user.username }}
+                  <span class="text-body-secondary">({{ employee.user.get_role_display }})</span>
+                {% else %}
+                  <span class="text-body-secondary">Not linked</span>
+                {% endif %}
+              </dd>
+            {% endif %}
+          </dl>
+        </div>
+      </div>
+
+      {# ---------- Work contact ---------- #}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Contact</h2></div>
+        <div class="card-body">
+          <dl class="row gy-2 mb-0 detail-list">
+            <dt class="col-sm-4">Work email</dt>
+            <dd class="col-sm-8 mb-0"><a href="mailto:{{ employee.email }}">{{ employee.email }}</a></dd>
+
+            <dt class="col-sm-4">Phone</dt>
+            <dd class="col-sm-8 mb-0"><a href="tel:{{ employee.phone }}">{{ employee.phone }}</a></dd>
+          </dl>
+        </div>
+      </div>
+
+      {# ---------- Private details: HR, Admin and the employee only ---------- #}
+      {% if can_view_salary %}
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-body d-flex justify-content-between align-items-center">
+            <h2 class="h6 mb-0">Personal details</h2>
+            <span class="small text-body-secondary"><i class="bi bi-lock me-1"></i>HR and the employee only</span>
+          </div>
+          <div class="card-body">
+            <dl class="row gy-2 mb-0 detail-list">
+              <dt class="col-sm-4">Gender</dt>
+              <dd class="col-sm-8 mb-0">{{ employee.get_gender_display }}</dd>
+
+              <dt class="col-sm-4">Date of birth</dt>
+              <dd class="col-sm-8 mb-0">
+                {{ employee.date_of_birth|date:"d M Y" }}
+                <span class="text-body-secondary">({{ employee.age }} years)</span>
+              </dd>
+
+              <dt class="col-sm-4">Emergency contact</dt>
+              <dd class="col-sm-8 mb-0">
+                {% if employee.emergency_contact_name or employee.emergency_contact_phone %}
+                  {{ employee.emergency_contact_name }}
+                  {% if employee.emergency_contact_phone %}
+                    <span class="text-body-secondary">&middot; {{ employee.emergency_contact_phone }}</span>
+                  {% endif %}
+                {% else %}
+                  <span class="text-body-secondary">Not added</span>
+                {% endif %}
+              </dd>
+
+              <dt class="col-sm-4">Address</dt>
+              <dd class="col-sm-8 mb-0">
+                {% if employee.address or employee.city or employee.state or employee.postal_code %}
+                  {% if employee.address %}{{ employee.address|linebreaksbr }}<br>{% endif %}
+                  {{ employee.city }}{% if employee.city and employee.state %}, {% endif %}{{ employee.state }}
+                  {{ employee.postal_code }}<br>
+                  {{ employee.country }}
+                {% else %}
+                  <span class="text-body-secondary">Not added</span>
+                {% endif %}
+              </dd>
+            </dl>
+          </div>
+        </div>
+
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-body d-flex justify-content-between align-items-center">
+            <h2 class="h6 mb-0">Salary &amp; bank</h2>
+            <span class="small text-body-secondary"><i class="bi bi-lock me-1"></i>HR and the employee only</span>
+          </div>
+          <div class="card-body">
+            <dl class="row gy-2 mb-0 detail-list">
+              <dt class="col-sm-4">Basic salary</dt>
+              <dd class="col-sm-8 mb-0">
+                <strong>{{ employee.basic_salary|inr }}</strong> <span class="text-body-secondary">per month</span>
+              </dd>
+
+              <dt class="col-sm-4">PAN</dt>
+              <dd class="col-sm-8 mb-0">{{ employee.pan_number|default:"-" }}</dd>
+
+              <dt class="col-sm-4">Bank</dt>
+              <dd class="col-sm-8 mb-0">{{ employee.bank_name|default:"-" }}</dd>
+
+              <dt class="col-sm-4">Account number</dt>
+              <dd class="col-sm-8 mb-0">
+                {% if employee.bank_account_number %}XXXXXXXX{{ employee.bank_account_number|slice:"-4:" }}{% else %}-{% endif %}
+              </dd>
+
+              <dt class="col-sm-4">IFSC</dt>
+              <dd class="col-sm-8 mb-0">{{ employee.ifsc_code|default:"-" }}</dd>
+            </dl>
+          </div>
+        </div>
+      {% endif %}
+
+      {# ---------- Direct reports ---------- #}
+      {% if direct_reports %}
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-body">
+            <h2 class="h6 mb-0">Direct reports ({{ direct_reports|length }})</h2>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">ID</th>
+                  <th scope="col" class="d-none d-md-table-cell">Designation</th>
+                  <th scope="col" class="d-none d-md-table-cell">Department</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for report in direct_reports %}
+                  <tr>
+                    <td>
+                      {% if is_manager %}
+                        <a class="text-decoration-none" href="{{ report.get_absolute_url }}">{{ report.full_name }}</a>
+                      {% else %}
+                        {{ report.full_name }}
+                      {% endif %}
+                    </td>
+                    <td>{{ report.employee_id }}</td>
+                    <td class="d-none d-md-table-cell">{{ report.designation }}</td>
+                    <td class="d-none d-md-table-cell">{{ report.department.name }}</td>
+                    <td><span class="badge text-bg-{{ report.status|status_badge }}">{{ report.get_status_display }}</span></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% endif %}
+
+      {% if can_edit %}
+        <p class="small text-body-secondary">
+          Record created {{ employee.created_at|date:"d M Y" }}{% if employee.created_by %} by {{ employee.created_by }}{% endif %}
+          &middot; last updated {{ employee.updated_at|date:"d M Y, H:i" }}{% if employee.updated_by %} by {{ employee.updated_by }}{% endif %}
+        </p>
+      {% endif %}
+
+    </div>
+  </div>
+
+  {# ---------- Deactivate dialog (HR / Admin, never your own record) ---------- #}
+  {% if can_edit and employee.is_active and not is_own_profile %}
+    <div class="modal fade" id="deactivateModal" tabindex="-1" aria-labelledby="deactivateModalLabel" aria-hidden="true">
+      <div class="modal-dialog">
+        <form method="post" action="{% url 'employees:deactivate' employee.pk %}" class="modal-content">
+          {% csrf_token %}
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="deactivateModalLabel">Deactivate {{ employee.full_name }}</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p>
+              The employee stops being active and any linked login is switched off.
+              Attendance, leave and payroll history are kept.
+            </p>
+            {% with heads=employee.headed_departments.all %}
+              {% if heads %}
+                <div class="alert alert-warning py-2 small">
+                  They are head of {% for department in heads %}{{ department.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+                  That post will be left empty.
+                </div>
+              {% endif %}
+            {% endwith %}
+
+            <div class="mb-3">
+              <label for="exit-date" class="form-label">Last working day</label>
+              <input type="date" name="date_of_exit" id="exit-date" class="form-control"
+                     value="{% now 'Y-m-d' %}" min="{{ employee.date_of_joining|date:'Y-m-d' }}">
+            </div>
+            <div class="form-check">
+              <input type="checkbox" name="terminate" id="terminate" class="form-check-input">
+              <label for="terminate" class="form-check-label">Mark as terminated (instead of inactive)</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-warning">Deactivate</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+
+{% endblock %}

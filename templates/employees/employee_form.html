@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block header_actions %}
+  {% if employee %}
+    <a class="btn btn-outline-secondary" href="{{ employee.get_absolute_url }}">
+      <i class="bi bi-arrow-left me-1"></i>Back to profile
+    </a>
+  {% else %}
+    <a class="btn btn-outline-secondary" href="{% url 'employees:list' %}">
+      <i class="bi bi-arrow-left me-1"></i>Back to list
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  {# enctype is required, or the photo upload is silently ignored #}
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+
+    {% if form.errors %}
+      <div class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-octagon-fill me-2"></i>Please correct the errors marked below.
+        {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+      </div>
+    {% endif %}
+
+    {% if employee %}
+      <p class="text-body-secondary">Employee ID <strong>{{ employee.employee_id }}</strong></p>
+    {% else %}
+      <p class="text-body-secondary">The employee ID (EMP0001, EMP0002 ...) is generated automatically when you save.</p>
+    {% endif %}
+
+    {% for title, fields in form.get_sections %}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">{{ title }}</h2></div>
+        <div class="card-body">
+
+          {% if title == "Login account" %}
+            <p class="small text-body-secondary">
+              Optional. Link a login so this employee can sign in and see their own profile,
+              attendance, leave and payslips. The login itself is created in Django admin
+              {% if user.is_superuser %}(<a href="{% url 'admin:accounts_user_add' %}">add a user</a>){% endif %}
+              and its role decides what they can do.
+            </p>
+          {% endif %}
+
+          <div class="row g-3">
+            {% for field in fields %}
+              {% if field.name == "photo" %}
+                <div class="col-12">
+                  <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                  <div class="d-flex align-items-center gap-3">
+                    {# form.initial keeps the saved photo even when the form is redisplayed with errors #}
+                    {% if form.initial.photo %}
+                      <img src="{{ form.initial.photo.url }}" alt="Current photo" class="profile-avatar rounded-circle flex-shrink-0">
+                    {% endif %}
+                    <div class="flex-grow-1">
+                      {{ field }}
+                      <div class="form-text">JPG or PNG, up to 2 MB.</div>
+                      {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                    </div>
+                  </div>
+                </div>
+              {% else %}
+                <div class="{% if field.name == 'address' %}col-12{% else %}col-md-6{% endif %}">
+                  <label for="{{ field.id_for_label }}" class="form-label">
+                    {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                  </label>
+                  {{ field }}
+
+                  {% if field.name == "email" %}
+                    <div class="form-text">Work email. It must be unique across employees.</div>
+                  {% elif field.name == "phone" or field.name == "emergency_contact_phone" %}
+                    <div class="form-text">10-15 digits, with an optional leading +.</div>
+                  {% elif field.name == "date_of_birth" %}
+                    <div class="form-text">The employee must be at least 18 years old.</div>
+                  {% elif field.name == "manager" %}
+                    <div class="form-text">Cannot be the employee or anyone who reports to them.</div>
+                  {% elif field.name == "status" %}
+                    <div class="form-text">Inactive or Terminated also switches off the linked login.</div>
+                  {% elif field.name == "date_of_exit" %}
+                    <div class="form-text">Required when the status is Inactive or Terminated.</div>
+                  {% elif field.name == "pan_number" %}
+                    <div class="form-text">Format: ABCDE1234F</div>
+                  {% elif field.name == "bank_account_number" %}
+                    <div class="form-text">9-18 digits.</div>
+                  {% elif field.name == "ifsc_code" %}
+                    <div class="form-text">Format: SBIN0001234</div>
+                  {% endif %}
+
+                  {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                  {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+
+    <div class="d-flex flex-wrap gap-2 mb-4">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-check-lg me-1"></i>{% if employee %}Save changes{% else %}Create employee{% endif %}
+      </button>
+      {% if employee %}
+        <a href="{{ employee.get_absolute_url }}" class="btn btn-outline-secondary">Cancel</a>
+      {% else %}
+        <a href="{% url 'employees:list' %}" class="btn btn-outline-secondary">Cancel</a>
+      {% endif %}
+    </div>
+  </form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    // Choosing Inactive or Terminated fills in today's date as the exit date
+    var status = document.getElementById("id_status");
+    var exitDate = document.getElementById("id_date_of_exit");
+    if (status && exitDate) {
+      status.addEventListener("change", function () {
+        if ((status.value === "inactive" || status.value === "terminated") && !exitDate.value) {
+          exitDate.value = "{% now 'Y-m-d' %}";
+        }
+      });
+    }
+
+    // PAN and IFSC are always capitals (the server also enforces this)
+    ["id_pan_number", "id_ifsc_code"].forEach(function (id) {
+      var input = document.getElementById(id);
+      if (!input) { return; }
+      input.addEventListener("input", function () {
+        var start = input.selectionStart, end = input.selectionEnd;
+        input.value = input.value.toUpperCase();
+        input.setSelectionRange(start, end);
+      });
+    });
+  })();
+</script>
+{% endblock %}

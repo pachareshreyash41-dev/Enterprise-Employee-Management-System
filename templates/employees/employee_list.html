@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  {# Same filters as the page, so the CSV matches what is on screen #}
+  <a class="btn btn-outline-secondary"
+     href="{% url 'employees:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">
+    <i class="bi bi-download me-1"></i>Export CSV
+  </a>
+  {% if is_hr %}
+    <a class="btn btn-primary" href="{% url 'employees:create' %}">
+      <i class="bi bi-person-plus me-1"></i>Add employee
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+  {% if not is_hr %}
+    <div class="alert alert-info py-2 small">
+      <i class="bi bi-info-circle-fill me-2"></i>
+      You can see yourself, your direct reports and the people in your department.
+    </div>
+  {% endif %}
+
+  {# ---------- Filters ---------- #}
+  <form method="get" class="card shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-2">
+        {% for field in filter.form %}
+          {% if field.name == "q" or field.name == "department" or field.name == "status" or field.name == "ordering" %}
+            <div class="{% if field.name == 'q' %}col-12 col-lg-4{% elif field.name == 'department' or field.name == 'ordering' %}col-6 col-lg-3{% else %}col-6 col-lg-2{% endif %}">
+              <label for="{{ field.id_for_label }}" class="form-label small mb-1">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+
+      {# Less-used filters stay folded away unless one of them is in use #}
+      <div class="collapse {% if request.GET.employment_type or request.GET.gender or request.GET.joined_from or request.GET.joined_to %}show{% endif %}"
+           id="moreFilters">
+        <div class="row g-2 pt-2">
+          {% for field in filter.form %}
+            {% if field.name != "q" and field.name != "department" and field.name != "status" and field.name != "ordering" %}
+              <div class="col-6 col-md-3">
+                <label for="{{ field.id_for_label }}" class="form-label small mb-1">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-search me-1"></i>Search
+        </button>
+        <a class="btn btn-outline-secondary" href="{% url 'employees:list' %}">Reset</a>
+        <button type="button" class="btn btn-link" data-bs-toggle="collapse" data-bs-target="#moreFilters"
+                aria-controls="moreFilters">
+          <i class="bi bi-sliders me-1"></i>More filters
+        </button>
+      </div>
+    </div>
+  </form>
+
+  {# ---------- Results ---------- #}
+  <div class="card shadow-sm">
+    <div class="card-header bg-body">
+      <span class="fw-semibold">
+        {{ page_obj.paginator.count }} employee{{ page_obj.paginator.count|pluralize }}
+      </span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="d-none d-md-table-cell">Department</th>
+            <th scope="col" class="d-none d-lg-table-cell">Contact</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="d-none d-xl-table-cell">Joined</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for employee in employees %}
+            <tr>
+              <td>
+                <div class="d-flex align-items-center gap-2">
+                  {% if employee.photo %}
+                    <img src="{{ employee.photo.url }}" alt="" class="avatar-sm rounded-circle">
+                  {% else %}
+                    <span class="avatar-sm avatar-sm-initials rounded-circle" aria-hidden="true">{{ employee.initials }}</span>
+                  {% endif %}
+                  <div>
+                    <a class="fw-semibold text-decoration-none" href="{{ employee.get_absolute_url }}">{{ employee.full_name }}</a>
+                    <div class="small text-body-secondary">{{ employee.employee_id }}</div>
+                  </div>
+                </div>
+              </td>
+              <td class="d-none d-md-table-cell">
+                {{ employee.department.name }}
+                <div class="small text-body-secondary">{{ employee.designation }}</div>
+              </td>
+              <td class="d-none d-lg-table-cell small">
+                <a href="mailto:{{ employee.email }}" class="text-decoration-none">{{ employee.email }}</a>
+                <div class="text-body-secondary">{{ employee.phone }}</div>
+              </td>
+              <td><span class="badge text-bg-{{ employee.status|status_badge }}">{{ employee.get_status_display }}</span></td>
+              <td class="d-none d-xl-table-cell small">{{ employee.date_of_joining|date:"d M Y" }}</td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary" href="{{ employee.get_absolute_url }}" title="View">
+                  <i class="bi bi-eye"></i><span class="visually-hidden">View {{ employee.full_name }}</span>
+                </a>
+                {% if is_hr %}
+                  <a class="btn btn-sm btn-outline-primary" href="{% url 'employees:update' employee.pk %}" title="Edit">
+                    <i class="bi bi-pencil"></i><span class="visually-hidden">Edit {{ employee.full_name }}</span>
+                  </a>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="6" class="text-center text-body-secondary py-4">No employees match your filters.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% include "includes/pagination.html" %}
+
+{% endblock %}
