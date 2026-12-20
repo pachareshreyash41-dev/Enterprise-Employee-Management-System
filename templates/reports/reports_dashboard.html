@@ -1,0 +1,993 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block extra_css %}
+<style>
+  /* Chart.js needs a sized, relatively positioned parent to resize properly */
+  .chart-box { position: relative; height: 280px; }
+</style>
+{% endblock %}
+
+{# Custom header: the export menu stays with the page title #}
+{% block page_header %}
+  <div class="page-header">
+    <div>
+      <h1 class="h3 mb-0">Reports</h1>
+      <div class="text-body-secondary">
+        {{ filters.scope_label }} &middot;
+        {% if active_report == "leaves" %}{{ report.year }}{% else %}{{ filters.month_start|date:"F Y" }}{% endif %}
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 no-print">
+      <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>Print
+      </button>
+      <div class="dropdown">
+        <button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="bi bi-download me-1"></i>Export
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li>
+            <h6 class="dropdown-header">
+              {% if active_report == "headcount" %}Headcount by department
+              {% elif active_report == "attendance" %}Attendance, one row per employee
+              {% elif active_report == "leaves" %}Leave register for {{ report.year }}
+              {% else %}Payroll for {{ report.period_start|date:"F Y" }}{% endif %}
+            </h6>
+          </li>
+          {% for link in export_links %}
+            <li>
+              <a class="dropdown-item" href="{{ link.url }}">
+                <i class="bi {% if link.format == 'csv' %}bi-filetype-csv{% elif link.format == 'xlsx' %}bi-file-earmark-excel{% else %}bi-file-earmark-pdf{% endif %} me-2"></i>{{ link.label }}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block content %}
+
+  {# ---------- Filters ---------- #}
+  <form method="get" class="card shadow-sm mb-3 no-print">
+    <div class="card-body">
+      <input type="hidden" name="report" value="{{ active_report }}">
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3 col-lg-2">
+          <label for="report-month" class="form-label small mb-1">Month</label>
+          <input type="month" name="month" id="report-month" class="form-control" required
+                 value="{{ month_value }}" max="{{ max_month }}"
+                 pattern="\d{4}-\d{2}" placeholder="YYYY-MM">
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <label for="report-department" class="form-label small mb-1">Department</label>
+          <select name="department" id="report-department" class="form-select">
+            <option value="">All departments</option>
+            {% for d in departments %}
+              <option value="{{ d.pk }}"{% if filters.department and filters.department.pk == d.pk %} selected{% endif %}>{{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-auto d-flex gap-2">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-funnel me-1"></i>Apply
+          </button>
+          <a class="btn btn-outline-secondary" href="{% url 'reports:dashboard' %}?report={{ active_report }}">Reset</a>
+        </div>
+      </div>
+      {% if active_report == "leaves" %}
+        <div class="form-text mt-2">The leave report covers a whole calendar year, so the month only picks the year.</div>
+      {% endif %}
+    </div>
+  </form>
+
+  {# ---------- Tabs ---------- #}
+  <ul class="nav nav-tabs mb-3 no-print">
+    {% for tab in report_tabs %}
+      <li class="nav-item">
+        <a class="nav-link{% if tab.active %} active{% endif %}" href="{{ tab.url }}"{% if tab.active %} aria-current="page"{% endif %}>
+          <i class="bi {% if tab.key == 'headcount' %}bi-people{% elif tab.key == 'attendance' %}bi-calendar-check{% elif tab.key == 'leaves' %}bi-calendar2-week{% else %}bi-cash-stack{% endif %} me-1"></i>{{ tab.label }}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+
+
+{# ============================================================ HEADCOUNT ============================================================ #}
+{% if active_report == "headcount" %}
+{% with t=report.totals %}
+
+  <p class="small text-body-secondary">
+    A snapshot of today's headcount. The selected month ({{ filters.month_start|date:"F Y" }}) only decides who is
+    listed under <em>Joined</em> and <em>Left</em>. The type and gender breakdowns count everyone on record,
+    including inactive and terminated employees.
+  </p>
+
+  <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3">
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Current staff</div>
+        <div class="fs-4 fw-bold">{{ t.current }}</div>
+        <div class="small text-body-secondary">active + on leave</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Active</div>
+        <div class="fs-4 fw-bold text-success">{{ t.active }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">On leave</div>
+        <div class="fs-4 fw-bold text-info-emphasis">{{ t.on_leave }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Exited</div>
+        <div class="fs-4 fw-bold text-secondary">{{ t.inactive|add:t.terminated }}</div>
+        <div class="small text-body-secondary">inactive + terminated</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Joined</div>
+        <div class="fs-4 fw-bold">{{ t.joined }}</div>
+        <div class="small text-body-secondary">in {{ filters.month_start|date:"M Y" }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Left</div>
+        <div class="fs-4 fw-bold">{{ t.left }}</div>
+        <div class="small text-body-secondary">in {{ filters.month_start|date:"M Y" }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Current employees by department</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-departments" role="img" aria-label="Bar chart of current employees by department"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Employment type</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-types" role="img" aria-label="Doughnut chart of employment types"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-8">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body d-flex justify-content-between align-items-center">
+          <h2 class="h6 mb-0">Headcount by department</h2>
+          <a class="small no-print" href="{% url 'employees:list' %}{% if filters.department %}?department={{ filters.department.pk }}{% endif %}">Open employee list</a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Department</th>
+                <th scope="col" class="text-end">Active</th>
+                <th scope="col" class="text-end">On leave</th>
+                <th scope="col" class="text-end">Inactive</th>
+                <th scope="col" class="text-end">Terminated</th>
+                <th scope="col" class="text-end">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in report.by_department %}
+                <tr>
+                  <td>{{ row.department_name }}</td>
+                  <td class="text-end">{{ row.active }}</td>
+                  <td class="text-end">{{ row.on_leave }}</td>
+                  <td class="text-end">{{ row.inactive }}</td>
+                  <td class="text-end">{{ row.terminated }}</td>
+                  <td class="text-end fw-semibold">{{ row.total }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="6" class="text-center text-body-secondary py-4">Nobody is on record for this selection.</td></tr>
+              {% endfor %}
+            </tbody>
+            {% if report.by_department %}
+              <tfoot class="table-light fw-semibold">
+                <tr>
+                  <td>Total</td>
+                  <td class="text-end">{{ t.active }}</td>
+                  <td class="text-end">{{ t.on_leave }}</td>
+                  <td class="text-end">{{ t.inactive }}</td>
+                  <td class="text-end">{{ t.terminated }}</td>
+                  <td class="text-end">{{ t.total }}</td>
+                </tr>
+              </tfoot>
+            {% endif %}
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">By employment type</h2></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <tbody>
+              {% for row in report.by_employment_type %}
+                <tr>
+                  <td>{{ row.label }}</td>
+                  <td class="text-end">{{ row.count }}</td>
+                  <td class="text-end text-body-secondary">{% widthratio row.count t.total 100 %}%</td>
+                </tr>
+              {% empty %}
+                <tr><td class="text-center text-body-secondary py-3">No data.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">By gender</h2></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <tbody>
+              {% for row in report.by_gender %}
+                <tr>
+                  <td>{{ row.label }}</td>
+                  <td class="text-end">{{ row.count }}</td>
+                  <td class="text-end text-body-secondary">{% widthratio row.count t.total 100 %}%</td>
+                </tr>
+              {% empty %}
+                <tr><td class="text-center text-body-secondary py-3">No data.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body">
+          <h2 class="h6 mb-0">Joined in {{ filters.month_start|date:"F Y" }} ({{ t.joined }})</h2>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col" class="d-none d-md-table-cell">Department</th>
+                <th scope="col" class="text-end">Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for e in report.joiners %}
+                <tr>
+                  <td>
+                    <a class="text-decoration-none fw-semibold" href="{{ e.get_absolute_url }}">{{ e.full_name }}</a>
+                    <div class="small text-body-secondary">{{ e.employee_id }} &middot; {{ e.designation }}</div>
+                  </td>
+                  <td class="d-none d-md-table-cell">{{ e.department.name }}</td>
+                  <td class="text-end text-nowrap">{{ e.date_of_joining|date:"d M Y" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" class="text-center text-body-secondary py-4">Nobody joined this month.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if t.joined > report.joiners|length %}
+          <div class="card-footer bg-body small text-body-secondary">Showing the first {{ report.joiners|length }} of {{ t.joined }}.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body">
+          <h2 class="h6 mb-0">Left in {{ filters.month_start|date:"F Y" }} ({{ t.left }})</h2>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="text-end">Last day</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for e in report.leavers %}
+                <tr>
+                  <td>
+                    <a class="text-decoration-none fw-semibold" href="{{ e.get_absolute_url }}">{{ e.full_name }}</a>
+                    <div class="small text-body-secondary">{{ e.employee_id }} &middot; {{ e.department.name }}</div>
+                  </td>
+                  <td><span class="badge text-bg-{{ e.status|status_badge }}">{{ e.get_status_display }}</span></td>
+                  <td class="text-end text-nowrap">{{ e.date_of_exit|date:"d M Y" }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="3" class="text-center text-body-secondary py-4">Nobody left this month.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if t.left > report.leavers|length %}
+          <div class="card-footer bg-body small text-body-secondary">Showing the first {{ report.leavers|length }} of {{ t.left }}.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+{% endwith %}
+
+
+{# ============================================================ ATTENDANCE ============================================================ #}
+{% elif active_report == "attendance" %}
+{% with t=report.totals %}
+
+  <p class="small text-body-secondary">
+    Working days are Monday to Friday (there is no holiday calendar), counted from the joining date to the exit
+    date, and up to today for the current month. A half day counts as 0.5. These are the same figures as the
+    attendance <em>Monthly report</em>.
+    {% if month_value == max_month %}<strong>This month is still in progress.</strong>{% endif %}
+  </p>
+
+  <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3">
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Employees</div>
+        <div class="fs-4 fw-bold">{{ report.employee_count }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Overall attendance</div>
+        <div class="fs-4 fw-bold">{{ report.overall_percent|floatformat:"-1" }}%</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Present days</div>
+        <div class="fs-4 fw-bold text-success">{{ t.present|add:t.late }}</div>
+        <div class="small text-body-secondary">{{ t.late }} of them late</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Half days</div>
+        <div class="fs-4 fw-bold text-warning-emphasis">{{ t.half_day }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Absent days</div>
+        <div class="fs-4 fw-bold text-danger">{{ t.absent }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">On-leave days</div>
+        <div class="fs-4 fw-bold text-info-emphasis">{{ t.on_leave }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Attendance by day</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-daily" role="img" aria-label="Stacked bar chart of daily attendance"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Attendance % by department</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-departments" role="img" aria-label="Bar chart of attendance percentage by department"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body d-flex justify-content-between align-items-center">
+          <h2 class="h6 mb-0">By department</h2>
+          <a class="small no-print" href="{% url 'attendance:report' %}?month={{ month_value }}{% if filters.department %}&amp;department={{ filters.department.pk }}{% endif %}">
+            Per-employee monthly report
+          </a>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Department</th>
+                <th scope="col" class="text-end">Staff</th>
+                <th scope="col" class="text-end">Present</th>
+                <th scope="col" class="text-end">Late</th>
+                <th scope="col" class="text-end">Half day</th>
+                <th scope="col" class="text-end">Absent</th>
+                <th scope="col" class="text-end">On leave</th>
+                <th scope="col" class="text-end">Attendance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in report.by_department %}
+                <tr>
+                  <td>{{ row.department }}</td>
+                  <td class="text-end">{{ row.employees }}</td>
+                  <td class="text-end">{{ row.present }}</td>
+                  <td class="text-end">{{ row.late }}</td>
+                  <td class="text-end">{{ row.half_day }}</td>
+                  <td class="text-end {% if row.absent %}text-danger fw-semibold{% endif %}">{{ row.absent }}</td>
+                  <td class="text-end">{{ row.on_leave }}</td>
+                  <td class="text-end">
+                    {% if row.working_days %}
+                      <span class="badge text-bg-{% if row.attendance_percent >= 90 %}success{% elif row.attendance_percent >= 75 %}warning{% else %}danger{% endif %}">
+                        {{ row.attendance_percent|floatformat:"-1" }}%
+                      </span>
+                    {% else %}
+                      <span class="text-body-secondary">-</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="8" class="text-center text-body-secondary py-4">Nobody you can see was employed in {{ filters.month_start|date:"F Y" }}.</td></tr>
+              {% endfor %}
+            </tbody>
+            {% if report.by_department %}
+              <tfoot class="table-light fw-semibold">
+                <tr>
+                  <td>Total</td>
+                  <td class="text-end">{{ report.employee_count }}</td>
+                  <td class="text-end">{{ t.present }}</td>
+                  <td class="text-end">{{ t.late }}</td>
+                  <td class="text-end">{{ t.half_day }}</td>
+                  <td class="text-end">{{ t.absent }}</td>
+                  <td class="text-end">{{ t.on_leave }}</td>
+                  <td class="text-end">{{ report.overall_percent|floatformat:"-1" }}%</td>
+                </tr>
+              </tfoot>
+            {% endif %}
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Lowest attendance</h2></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Employee</th>
+                <th scope="col" class="text-end">Worked / working</th>
+                <th scope="col" class="text-end">Attendance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in report.low_attendance %}
+                <tr>
+                  <td>
+                    <a class="text-decoration-none fw-semibold" href="{{ row.employee.get_absolute_url }}">{{ row.employee.full_name }}</a>
+                    <div class="small text-body-secondary">{{ row.employee.employee_id }} &middot; {{ row.employee.department.name }}</div>
+                  </td>
+                  <td class="text-end text-nowrap">{{ row.worked_days|floatformat:"-1" }} / {{ row.working_days }}</td>
+                  <td class="text-end">
+                    <span class="badge text-bg-{% if row.attendance_percent >= 90 %}success{% elif row.attendance_percent >= 75 %}warning{% else %}danger{% endif %}">
+                      {{ row.attendance_percent|floatformat:"-1" }}%
+                    </span>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="3" class="text-center text-body-secondary py-4">
+                    {% if report.employee_count %}Nobody has missed a working day.{% else %}No employees in this selection.{% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="card-footer bg-body small text-body-secondary">
+          The five employees with the lowest percentage. Days with no record count as not worked.
+        </div>
+      </div>
+    </div>
+  </div>
+
+{% endwith %}
+
+
+{# ============================================================ LEAVES ============================================================ #}
+{% elif active_report == "leaves" %}
+{% with t=report.totals %}
+
+  <p class="small text-body-secondary">
+    Leave requests starting in <strong>{{ report.year }}</strong>, counted by start date like the leave balances.
+    Days are Monday to Friday.
+    {% if not is_hr %}You see your own requests and those of the people who report to you.{% endif %}
+    <a class="no-print" href="{% url 'leaves:list' %}?date_from={{ report.year }}-01-01&amp;date_to={{ report.year }}-12-31">View the requests</a>
+  </p>
+
+  <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3">
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Pending</div>
+        <div class="fs-4 fw-bold text-warning-emphasis">{{ t.pending }}</div>
+        <div class="small text-body-secondary">{{ t.pending_days }} day{{ t.pending_days|pluralize }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Approved</div>
+        <div class="fs-4 fw-bold text-success">{{ t.approved }}</div>
+        <div class="small text-body-secondary">{{ t.approved_days }} day{{ t.approved_days|pluralize }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Rejected</div>
+        <div class="fs-4 fw-bold text-danger">{{ t.rejected }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Cancelled</div>
+        <div class="fs-4 fw-bold text-secondary">{{ t.cancelled }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Approved days</div>
+        <div class="fs-4 fw-bold">{{ t.approved_days }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Pending days</div>
+        <div class="fs-4 fw-bold">{{ t.pending_days }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-5">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Approved days by leave type</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-types" role="img" aria-label="Doughnut chart of approved leave days by type"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Approved days by month, {{ report.year }}</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-months" role="img" aria-label="Bar chart of approved leave days by month"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">By leave type</h2></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Leave type</th>
+                <th scope="col" class="text-end">Requests</th>
+                <th scope="col" class="text-end">Approved days</th>
+                <th scope="col" class="text-end">Pending days</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in report.by_type %}
+                <tr>
+                  <td>{{ row.name }} <span class="badge text-bg-light border">{{ row.code }}</span></td>
+                  <td class="text-end">{{ row.requests }}</td>
+                  <td class="text-end fw-semibold">{{ row.approved_days }}</td>
+                  <td class="text-end">{{ row.pending_days }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-body-secondary py-4">No leave requests in {{ report.year }}.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="card-footer bg-body small text-body-secondary">Requests counts pending and approved ones.</div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">By department</h2></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Department</th>
+                <th scope="col" class="text-end">Requests</th>
+                <th scope="col" class="text-end">Approved days</th>
+                <th scope="col" class="text-end">Pending days</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in report.by_department %}
+                <tr>
+                  <td>{{ row.department_name }}</td>
+                  <td class="text-end">{{ row.requests }}</td>
+                  <td class="text-end fw-semibold">{{ row.approved_days }}</td>
+                  <td class="text-end">{{ row.pending_days }}</td>
+                </tr>
+              {% empty %}
+                <tr><td colspan="4" class="text-center text-body-secondary py-4">No leave requests in {{ report.year }}.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-body"><h2 class="h6 mb-0">Most approved leave days (top 10)</h2></div>
+    <div class="table-responsive">
+      <table class="table table-hover table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="d-none d-md-table-cell">Department</th>
+            <th scope="col" class="text-end">Approved requests</th>
+            <th scope="col" class="text-end">Approved days</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for taker in report.top_takers %}
+            <tr>
+              <td>
+                <a class="text-decoration-none fw-semibold" href="{% url 'employees:detail' taker.pk %}">{{ taker.name }}</a>
+                <div class="small text-body-secondary">{{ taker.employee_id }}</div>
+              </td>
+              <td class="d-none d-md-table-cell">{{ taker.department }}</td>
+              <td class="text-end">{{ taker.requests }}</td>
+              <td class="text-end fw-semibold">{{ taker.days }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-center text-body-secondary py-4">No approved leave in {{ report.year }}.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+{% endwith %}
+
+
+{# ============================================================ PAYROLL ============================================================ #}
+{% else %}
+{% with t=report.totals %}
+
+  {% if report.missing %}
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+      <span>
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        {{ report.missing }} employee{{ report.missing|pluralize }} {{ report.missing|pluralize:"has,have" }}
+        no payroll for {{ report.period_start|date:"F Y" }}.
+      </span>
+      <a class="alert-link no-print" href="{% url 'payroll:generate' %}">Generate payroll</a>
+    </div>
+  {% endif %}
+
+  {% if report.statuses.draft %}
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+      <span>
+        <i class="bi bi-hourglass-split me-2"></i>
+        {{ report.statuses.draft }} draft payslip{{ report.statuses.draft|pluralize }} not paid yet.
+      </span>
+      <a class="alert-link no-print" href="{% url 'payroll:list' %}?month={{ month_value }}&amp;status=draft">Review the drafts</a>
+    </div>
+  {% endif %}
+
+  <p class="small text-body-secondary">
+    Payroll for {{ report.period_start|date:"F Y" }}, drafts and paid payslips together. Amounts are in rupees.
+    <a class="no-print" href="{% url 'payroll:list' %}?month={{ month_value }}">Open this month's payroll</a>
+  </p>
+
+  <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3">
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Payslips</div>
+        <div class="fs-4 fw-bold">{{ t.count }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Gross earnings</div>
+        <div class="fs-5 fw-bold">{{ t.gross|inr }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Deductions</div>
+        <div class="fs-5 fw-bold text-danger">{{ t.deductions|inr }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Net payout</div>
+        <div class="fs-5 fw-bold text-success">{{ t.net|inr }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Average net</div>
+        <div class="fs-5 fw-bold">{{ t.average_net|inr }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Paid / draft</div>
+        <div class="fs-4 fw-bold">{{ report.statuses.paid }} <span class="text-body-secondary fs-6">/ {{ report.statuses.draft }}</span></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-lg-5">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Net payout by department</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-departments" role="img" aria-label="Bar chart of net payout by department"></canvas></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card shadow-sm h-100">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Gross and net by month, {{ report.year }}</h2></div>
+        <div class="card-body">
+          <div class="chart-box"><canvas id="chart-trend" role="img" aria-label="Line chart of gross and net payroll by month"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-body"><h2 class="h6 mb-0">By department, {{ report.period_start|date:"F Y" }}</h2></div>
+    <div class="table-responsive">
+      <table class="table table-hover table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Department</th>
+            <th scope="col" class="text-end">Payslips</th>
+            <th scope="col" class="text-end">Gross</th>
+            <th scope="col" class="text-end">Deductions</th>
+            <th scope="col" class="text-end">Net</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report.by_department %}
+            <tr>
+              <td>{{ row.department_name }}</td>
+              <td class="text-end">{{ row.count }}</td>
+              <td class="text-end">{{ row.gross|inr }}</td>
+              <td class="text-end">{{ row.deductions|inr }}</td>
+              <td class="text-end fw-semibold">{{ row.net|inr }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5" class="text-center text-body-secondary py-5">
+                <i class="bi bi-cash-stack fs-1 d-block mb-2"></i>
+                No payroll has been generated for {{ report.period_start|date:"F Y" }}.
+                {% if month_value == max_month %}
+                  <div class="small mt-1">Payroll can only be generated once the month has ended.</div>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        {% if report.by_department %}
+          <tfoot class="table-light fw-semibold">
+            <tr>
+              <td>Total</td>
+              <td class="text-end">{{ t.count }}</td>
+              <td class="text-end">{{ t.gross|inr }}</td>
+              <td class="text-end">{{ t.deductions|inr }}</td>
+              <td class="text-end">{{ t.net|inr }}</td>
+            </tr>
+          </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+
+{% endwith %}
+{% endif %}
+
+  {# Chart numbers for the script below (department names are escaped by json_script) #}
+  {{ charts|json_script:"report-charts" }}
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  (function () {
+    var dataElement = document.getElementById("report-charts");
+    if (!dataElement) { return; }
+    var charts = JSON.parse(dataElement.textContent);
+    var active = "{{ active_report|escapejs }}";
+
+    function showMessage(box, text) {
+      box.style.height = "auto";
+      box.textContent = "";
+      var note = document.createElement("div");
+      note.className = "text-center text-body-secondary py-5";
+      note.textContent = text;
+      box.appendChild(note);
+    }
+
+    // Offline or blocked CDN: say so, the tables still hold every number
+    if (typeof Chart === "undefined") {
+      document.querySelectorAll(".chart-box").forEach(function (box) {
+        showMessage(box, "Charts could not be loaded (they need internet access). The tables show the same numbers.");
+      });
+      return;
+    }
+
+    var PALETTE = ["#0d6efd", "#198754", "#ffc107", "#dc3545", "#0dcaf0", "#6f42c1", "#fd7e14", "#20c997", "#6c757d", "#d63384"];
+    var BLUE = "#0d6efd", GREEN = "#198754", AMBER = "#ffc107", RED = "#dc3545", CYAN = "#0dcaf0";
+    var money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+    var money2 = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+    function hasData(arrays) {
+      return arrays.some(function (values) {
+        return values.some(function (value) { return value > 0; });
+      });
+    }
+
+    // rows: for horizontal bars, grow the box so every label stays readable
+    function draw(id, config, arrays, rows) {
+      var canvas = document.getElementById(id);
+      if (!canvas) { return; }
+      var box = canvas.parentNode;
+      if (!hasData(arrays)) { showMessage(box, "Nothing to chart for this selection."); return; }
+      if (rows) { box.style.height = Math.max(240, rows * 36 + 80) + "px"; }
+      new Chart(canvas, config);
+    }
+
+    function doughnut(labels, values) {
+      return {
+        type: "doughnut",
+        data: { labels: labels, datasets: [{ data: values, backgroundColor: PALETTE }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+      };
+    }
+
+    if (active === "headcount") {
+      var heads = charts.departments;
+      draw("chart-departments", {
+        type: "bar",
+        data: { labels: heads.labels, datasets: [{ label: "Current employees", data: heads.values, backgroundColor: BLUE }] },
+        options: {
+          indexAxis: "y", responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      }, [heads.values], heads.labels.length);
+
+      var kinds = charts.employment_types;
+      draw("chart-types", doughnut(kinds.labels, kinds.values), [kinds.values]);
+
+    } else if (active === "attendance") {
+      var daily = charts.daily;
+      draw("chart-daily", {
+        type: "bar",
+        data: {
+          labels: daily.labels,
+          datasets: [
+            { label: "Present (incl. late)", data: daily.present, backgroundColor: GREEN },
+            { label: "Half day", data: daily.half_day, backgroundColor: AMBER },
+            { label: "On leave", data: daily.on_leave, backgroundColor: CYAN },
+            { label: "Absent", data: daily.absent, backgroundColor: RED }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } },
+          scales: {
+            x: { stacked: true, title: { display: true, text: "Day of the month" } },
+            y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+          }
+        }
+      }, [daily.present, daily.half_day, daily.on_leave, daily.absent]);
+
+      var percents = charts.departments;
+      draw("chart-departments", {
+        type: "bar",
+        data: { labels: percents.labels, datasets: [{ label: "Attendance %", data: percents.values, backgroundColor: BLUE }] },
+        options: {
+          indexAxis: "y", responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: function (ctx) { return ctx.parsed.x + "%"; } } }
+          },
+          scales: { x: { min: 0, max: 100, ticks: { callback: function (value) { return value + "%"; } } } }
+        }
+      }, [percents.values], percents.labels.length);
+
+    } else if (active === "leaves") {
+      var types = charts.types;
+      draw("chart-types", doughnut(types.labels, types.values), [types.values]);
+
+      var months = charts.months;
+      draw("chart-months", {
+        type: "bar",
+        data: { labels: months.labels, datasets: [{ label: "Approved days", data: months.values, backgroundColor: BLUE }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      }, [months.values]);
+
+    } else if (active === "payroll") {
+      var net = charts.departments;
+      draw("chart-departments", {
+        type: "bar",
+        data: { labels: net.labels, datasets: [{ label: "Net payout", data: net.values, backgroundColor: GREEN }] },
+        options: {
+          indexAxis: "y", responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: function (ctx) { return money2.format(ctx.parsed.x); } } }
+          },
+          scales: { x: { beginAtZero: true, ticks: { callback: function (value) { return money.format(value); } } } }
+        }
+      }, [net.values], net.labels.length);
+
+      var trend = charts.trend;
+      draw("chart-trend", {
+        type: "line",
+        data: {
+          labels: trend.labels,
+          datasets: [
+            { label: "Gross earnings", data: trend.gross, borderColor: BLUE, backgroundColor: BLUE, tension: 0.25 },
+            { label: "Net salary", data: trend.net, borderColor: GREEN, backgroundColor: GREEN, tension: 0.25 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { position: "bottom" },
+            tooltip: { callbacks: { label: function (ctx) { return ctx.dataset.label + ": " + money2.format(ctx.parsed.y); } } }
+          },
+          scales: { y: { beginAtZero: true, ticks: { callback: function (value) { return money.format(value); } } } }
+        }
+      }, [trend.gross, trend.net]);
+    }
+  })();
+</script>
+{% endblock %}
