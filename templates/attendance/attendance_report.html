@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  <button type="button" class="btn btn-outline-secondary no-print" onclick="window.print()">
+    <i class="bi bi-printer me-1"></i>Print
+  </button>
+  <a class="btn btn-outline-secondary no-print"
+     href="{% url 'reports:dashboard' %}?report=attendance&amp;month={{ month_start|date:'Y-m' }}{% if form.department.value %}&amp;department={{ form.department.value|urlencode }}{% endif %}">
+    <i class="bi bi-bar-chart-line me-1"></i>Charts and exports
+  </a>
+  <a class="btn btn-outline-secondary no-print" href="{% url 'attendance:list' %}">
+    <i class="bi bi-list-ul me-1"></i>Daily records
+  </a>
+{% endblock %}
+
+{% block content %}
+{% now "Y-m" as current_month %}
+{% with month_value=month_start|date:"Y-m" %}
+
+  {# ---------- Filters ---------- #}
+  <form method="get" class="card shadow-sm mb-3 no-print">
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3 col-lg-2">
+          <label for="report-month" class="form-label small mb-1">Month</label>
+          <input type="month" name="month" id="report-month" required
+                 class="form-control{% if form.month.errors %} is-invalid{% endif %}"
+                 value="{{ month_value }}" max="{{ current_month }}">
+          {% for error in form.month.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <label for="{{ form.department.id_for_label }}" class="form-label small mb-1">Department</label>
+          {{ form.department }}
+        </div>
+        <div class="col-auto d-flex gap-2">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-funnel me-1"></i>Show
+          </button>
+          <a class="btn btn-outline-secondary" href="{% url 'attendance:report' %}">Reset</a>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <h2 class="h5 mb-1">{{ month_start|date:"F Y" }}</h2>
+  <p class="small text-body-secondary">
+    Working days are Monday to Friday (there is no holiday calendar), counted from the joining date
+    to the exit date, and up to today for the current month. A half day counts as 0.5.
+    {% if month_value == current_month %}<strong>This month is still in progress.</strong>{% endif %}
+  </p>
+
+  {# ---------- Summary ---------- #}
+  <div class="row row-cols-2 row-cols-md-5 g-2 mb-3">
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Employees</div>
+        <div class="fs-4 fw-bold">{{ rows|length }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Present days</div>
+        <div class="fs-4 fw-bold text-success">{{ totals.present|add:totals.late }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Half days</div>
+        <div class="fs-4 fw-bold text-warning-emphasis">{{ totals.half_day }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Absent days</div>
+        <div class="fs-4 fw-bold text-danger">{{ totals.absent }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">On-leave days</div>
+        <div class="fs-4 fw-bold text-info-emphasis">{{ totals.on_leave }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  {# ---------- One row per employee ---------- #}
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col" class="d-none d-lg-table-cell">Department</th>
+            <th scope="col" class="text-end">Present</th>
+            <th scope="col" class="text-end">Late</th>
+            <th scope="col" class="text-end">Half day</th>
+            <th scope="col" class="text-end">Absent</th>
+            <th scope="col" class="text-end">On leave</th>
+            <th scope="col" class="text-end d-none d-md-table-cell">Worked / working days</th>
+            <th scope="col" class="text-end">Attendance</th>
+            <th scope="col" class="text-end d-none d-md-table-cell">Hours</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td>
+                <a class="fw-semibold text-decoration-none"
+                   href="{% url 'attendance:list' %}?q={{ row.employee.employee_id|urlencode }}&amp;date_from={{ month_value }}-01&amp;date_to={{ month_start|date:'Y-m-t' }}"
+                   title="Daily records for {{ month_start|date:'F Y' }}">{{ row.employee.full_name }}</a>
+                <div class="small text-body-secondary">
+                  {{ row.employee.employee_id }}
+                  {% if row.employee.date_of_joining >= month_start %}
+                    <span class="badge text-bg-light border">Joined {{ row.employee.date_of_joining|date:"d M" }}</span>
+                  {% endif %}
+                  {% if row.employee.date_of_exit %}
+                    <span class="badge text-bg-secondary">Left {{ row.employee.date_of_exit|date:"d M" }}</span>
+                  {% endif %}
+                </div>
+              </td>
+              <td class="d-none d-lg-table-cell">{{ row.employee.department.name }}</td>
+              <td class="text-end">{{ row.present }}</td>
+              <td class="text-end">{{ row.late }}</td>
+              <td class="text-end">{{ row.half_day }}</td>
+              <td class="text-end {% if row.absent %}text-danger fw-semibold{% endif %}">{{ row.absent }}</td>
+              <td class="text-end">{{ row.on_leave }}</td>
+              <td class="text-end d-none d-md-table-cell text-nowrap">
+                {{ row.worked_days|floatformat:"-1" }} / {{ row.working_days }}
+              </td>
+              <td class="text-end">
+                {% if row.working_days %}
+                  <span class="badge text-bg-{% if row.attendance_percent >= 90 %}success{% elif row.attendance_percent >= 75 %}warning{% else %}danger{% endif %}">
+                    {{ row.attendance_percent|floatformat:"-1" }}%
+                  </span>
+                {% else %}
+                  <span class="text-body-secondary">-</span>
+                {% endif %}
+              </td>
+              <td class="text-end d-none d-md-table-cell">{{ row.total_hours|floatformat:1 }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="10" class="text-center text-body-secondary py-5">
+                <i class="bi bi-calendar-x fs-1 d-block mb-2"></i>
+                Nobody you can see was employed in {{ month_start|date:"F Y" }}.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        {% if rows %}
+          <tfoot class="table-light fw-semibold">
+            <tr>
+              <td>Total</td>
+              <td class="d-none d-lg-table-cell"></td>
+              <td class="text-end">{{ totals.present }}</td>
+              <td class="text-end">{{ totals.late }}</td>
+              <td class="text-end">{{ totals.half_day }}</td>
+              <td class="text-end">{{ totals.absent }}</td>
+              <td class="text-end">{{ totals.on_leave }}</td>
+              <td class="d-none d-md-table-cell"></td>
+              <td></td>
+              <td class="text-end d-none d-md-table-cell">{{ totals.total_hours|floatformat:1 }}</td>
+            </tr>
+          </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+
+  <p class="small text-body-secondary mt-3">
+    Attendance % is days worked divided by working days. Days with no record at all are not counted as
+    worked, so a month with gaps or public holidays shows a lower percentage.
+  </p>
+
+{% endwith %}
+{% endblock %}

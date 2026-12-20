@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  <a class="btn btn-outline-secondary" href="{% url 'attendance:list' %}">
+    <i class="bi bi-arrow-left me-1"></i>Back to attendance
+  </a>
+{% endblock %}
+
+{% block content %}
+  <div class="row g-3">
+
+    {# ================= Form ================= #}
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.errors %}
+              <div class="alert alert-danger" role="alert">
+                <i class="bi bi-exclamation-octagon-fill me-2"></i>Please correct the errors marked below.
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+
+            {% if record and record.is_incomplete %}
+              <div class="alert alert-warning py-2 small">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                This day has a check-in but no check-out. Add the check-out time if you know it.
+              </div>
+            {% endif %}
+
+            <div class="row g-3">
+              {% for field in form %}
+                <div class="{% if field.name == 'employee' %}col-md-8{% elif field.name == 'notes' %}col-12{% else %}col-md-4{% endif %}">
+                  <label for="{{ field.id_for_label }}" class="form-label">
+                    {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                  </label>
+                  {{ field }}
+
+                  {% if record and field.field.disabled %}
+                    <div class="form-text"><i class="bi bi-lock me-1"></i>Locked. To change it, delete this record and add a new one.</div>
+                  {% endif %}
+                  {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                  {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+              {% endfor %}
+
+              <div class="col-12">
+                <div id="hours-preview" class="small text-body-secondary" aria-live="polite"></div>
+              </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg me-1"></i>{% if record %}Save changes{% else %}Save record{% endif %}
+              </button>
+              <a href="{% url 'attendance:list' %}" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </div>
+
+    {# ================= Side panel ================= #}
+    <div class="col-lg-4">
+
+      {% if record %}
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-body"><h2 class="h6 mb-0">This record</h2></div>
+          <div class="card-body">
+            <dl class="row gy-2 mb-3 detail-list">
+              <dt class="col-5">Employee</dt>
+              <dd class="col-7 mb-0">
+                <a href="{{ record.employee.get_absolute_url }}">{{ record.employee.full_name }}</a>
+                <div class="small text-body-secondary">{{ record.employee.employee_id }}</div>
+              </dd>
+
+              <dt class="col-5">Date</dt>
+              <dd class="col-7 mb-0">{{ record.date|date:"d M Y" }} <span class="text-body-secondary">({{ record.date|date:"D" }})</span></dd>
+
+              <dt class="col-5">Status</dt>
+              <dd class="col-7 mb-0">
+                <span class="badge text-bg-{{ record.status|status_badge }}">{{ record.get_status_display }}</span>
+              </dd>
+
+              <dt class="col-5">Time worked</dt>
+              <dd class="col-7 mb-0">{% if record.check_out %}{{ record.work_duration }}{% else %}-{% endif %}</dd>
+            </dl>
+
+            <p class="small text-body-secondary mb-3">
+              Created {{ record.created_at|date:"d M Y, H:i" }}{% if record.created_by %} by {{ record.created_by }}{% endif %}<br>
+              Updated {{ record.updated_at|date:"d M Y, H:i" }}{% if record.updated_by %} by {{ record.updated_by }}{% endif %}
+            </p>
+
+            <form method="post" action="{% url 'attendance:delete' record.pk %}"
+                  data-confirm="Delete this attendance record? This cannot be undone.">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-trash me-1"></i>Delete record
+              </button>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Rules</h2></div>
+        <div class="card-body small">
+          <ul class="ps-3 mb-0">
+            <li class="mb-1">Present, Late and Half day need a check-in time.</li>
+            <li class="mb-1">Absent and On leave have no times, so the time boxes switch off.</li>
+            <li class="mb-1">The date cannot be in the future, except for On leave. It also cannot be before the joining date or after the exit date.</li>
+            <li class="mb-1">There is one record per employee per day. If one exists, edit it instead of adding another.</li>
+            <li class="mb-1">Hours are calculated from the two times.</li>
+            <li>The status is the one you choose here. The automatic late (after 09:45) and half-day (under 4 hours) rules apply only to self check-in and check-out.</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    var status = document.getElementById("id_status");
+    var checkIn = document.getElementById("id_check_in");
+    var checkOut = document.getElementById("id_check_out");
+    var preview = document.getElementById("hours-preview");
+    if (!status || !checkIn || !checkOut || !preview) { return; }
+
+    function toMinutes(value) {
+      if (!value) { return null; }
+      var parts = value.split(":");
+      return parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+    }
+
+    function update() {
+      // Disabled boxes are not submitted, which is exactly what absent / on-leave days need
+      var noTimes = status.value === "absent" || status.value === "on_leave";
+      checkIn.disabled = noTimes;
+      checkOut.disabled = noTimes;
+
+      if (noTimes) {
+        preview.textContent = "Absent and on-leave days have no check-in or check-out times.";
+        return;
+      }
+      var start = toMinutes(checkIn.value), end = toMinutes(checkOut.value);
+      if (start === null || end === null) { preview.textContent = ""; return; }
+      if (end <= start) { preview.textContent = "Check-out must be later than check-in."; return; }
+
+      var minutes = end - start;
+      preview.textContent = "Time worked: " + Math.floor(minutes / 60) + "h " +
+        ("0" + (minutes % 60)).slice(-2) + "m";
+    }
+
+    [status, checkIn, checkOut].forEach(function (input) {
+      input.addEventListener("input", update);
+      input.addEventListener("change", update);
+    });
+    update();
+  })();
+</script>
+{% endblock %}

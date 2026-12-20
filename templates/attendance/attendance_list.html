@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  {% if is_manager %}
+    <a class="btn btn-outline-secondary" href="{% url 'attendance:report' %}">
+      <i class="bi bi-table me-1"></i>Monthly report
+    </a>
+    {# Same filters as the page, so the CSV matches what is on screen #}
+    <a class="btn btn-outline-secondary"
+       href="{% url 'attendance:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </a>
+  {% endif %}
+  {% if can_manage %}
+    <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#absenteesModal">
+      <i class="bi bi-person-x me-1"></i>Mark absentees
+    </button>
+    <a class="btn btn-primary" href="{% url 'attendance:create' %}">
+      <i class="bi bi-plus-lg me-1"></i>Add record
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+  {# ---------- Today: check in / check out (anyone with an employee record) ---------- #}
+  {% if my_employee %}
+    <div class="card shadow-sm mb-3">
+      <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+          <div class="small text-uppercase fw-semibold text-body-secondary">
+            Today &middot; {{ today|date:"l, d M Y" }}
+          </div>
+          {% if today_record %}
+            <div class="fs-5">
+              <span class="badge text-bg-{{ today_record.status|status_badge }}">{{ today_record.get_status_display }}</span>
+              {% if today_record.check_in %}<span class="ms-2">In {{ today_record.check_in|time:"H:i" }}</span>{% endif %}
+              {% if today_record.check_out %}
+                <span class="ms-2">Out {{ today_record.check_out|time:"H:i" }}</span>
+                <span class="ms-2 text-body-secondary">({{ today_record.work_duration }})</span>
+              {% endif %}
+            </div>
+          {% elif can_check_in %}
+            <div class="fs-5 text-body-secondary">You have not checked in yet.</div>
+          {% else %}
+            <div class="text-body-secondary">Check-in is not available for your record today.</div>
+          {% endif %}
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+          {% if can_check_in %}
+            <form method="post" action="{% url 'attendance:check_in' %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-success">
+                <i class="bi bi-box-arrow-in-right me-1"></i>Check in
+              </button>
+            </form>
+          {% endif %}
+          {% if can_check_out %}
+            <form method="post" action="{% url 'attendance:check_out' %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-danger">
+                <i class="bi bi-box-arrow-right me-1"></i>Check out
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  {# ---------- Filters ---------- #}
+  <form method="get" class="card shadow-sm mb-3">
+    <div class="card-body">
+
+      {% if filter_form.errors %}
+        <div class="alert alert-warning py-2 small" role="alert">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>
+          The filters could not be applied, so every record you can see is listed.
+          {% for error in filter_form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="row g-2">
+        {% if is_manager %}
+          <div class="col-12 col-lg-3">
+            <label for="{{ filter_form.q.id_for_label }}" class="form-label small mb-1">{{ filter_form.q.label }}</label>
+            {{ filter_form.q }}
+          </div>
+          <div class="col-6 col-lg-3">
+            <label for="{{ filter_form.department.id_for_label }}" class="form-label small mb-1">{{ filter_form.department.label }}</label>
+            {{ filter_form.department }}
+          </div>
+        {% endif %}
+        <div class="col-6 col-lg-2">
+          <label for="{{ filter_form.status.id_for_label }}" class="form-label small mb-1">{{ filter_form.status.label }}</label>
+          {{ filter_form.status }}
+        </div>
+        <div class="col-6 col-lg-2">
+          <label for="{{ filter_form.date_from.id_for_label }}" class="form-label small mb-1">{{ filter_form.date_from.label }}</label>
+          {{ filter_form.date_from }}
+          {% for error in filter_form.date_from.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-6 col-lg-2">
+          <label for="{{ filter_form.date_to.id_for_label }}" class="form-label small mb-1">{{ filter_form.date_to.label }}</label>
+          {{ filter_form.date_to }}
+          {% for error in filter_form.date_to.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-search me-1"></i>Apply
+        </button>
+        <a class="btn btn-outline-secondary" href="{% url 'attendance:list' %}">Reset</a>
+        <a class="btn btn-link" href="{% url 'attendance:list' %}?date_from=&amp;date_to=">Show all dates</a>
+        {% if not filter_form.is_bound %}
+          <span class="small text-body-secondary ms-lg-2">
+            Showing this month by default ({{ filter_form.initial.date_from|date:"d M" }} to
+            {{ filter_form.initial.date_to|date:"d M Y" }}).
+          </span>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+
+  {# ---------- Totals for the filtered records ---------- #}
+  <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-3">
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Present</div>
+        <div class="fs-4 fw-bold text-success">{{ summary.present }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Late</div>
+        <div class="fs-4 fw-bold text-warning-emphasis">{{ summary.late }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Half day</div>
+        <div class="fs-4 fw-bold text-warning-emphasis">{{ summary.half_day }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Absent</div>
+        <div class="fs-4 fw-bold text-danger">{{ summary.absent }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">On leave</div>
+        <div class="fs-4 fw-bold text-info-emphasis">{{ summary.on_leave }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Hours worked</div>
+        <div class="fs-4 fw-bold">{{ summary.total_hours|floatformat:1 }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  {# ---------- Records ---------- #}
+  <div class="card shadow-sm">
+    <div class="card-header bg-body">
+      <span class="fw-semibold">
+        {{ page_obj.paginator.count }} record{{ page_obj.paginator.count|pluralize }}
+      </span>
+      <span class="small text-body-secondary ms-2">The totals above cover all of them, not just this page.</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Date</th>
+            {% if is_manager %}
+              <th scope="col">Employee</th>
+              <th scope="col" class="d-none d-lg-table-cell">Department</th>
+            {% endif %}
+            <th scope="col">Check-in</th>
+            <th scope="col">Check-out</th>
+            <th scope="col" class="d-none d-md-table-cell">Hours</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="d-none d-xl-table-cell">Notes</th>
+            {% if can_manage %}<th scope="col" class="text-end">Actions</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for record in records %}
+            <tr>
+              <td class="text-nowrap">
+                {{ record.date|date:"d M Y" }}
+                <div class="small text-body-secondary">{{ record.date|date:"l" }}</div>
+              </td>
+              {% if is_manager %}
+                <td>
+                  <a class="fw-semibold text-decoration-none" href="{{ record.employee.get_absolute_url }}">{{ record.employee.full_name }}</a>
+                  <div class="small text-body-secondary">{{ record.employee.employee_id }}</div>
+                </td>
+                <td class="d-none d-lg-table-cell">{{ record.employee.department.name }}</td>
+              {% endif %}
+              <td>{% if record.check_in %}{{ record.check_in|time:"H:i" }}{% else %}<span class="text-body-secondary">-</span>{% endif %}</td>
+              <td class="text-nowrap">
+                {% if record.check_out %}
+                  {{ record.check_out|time:"H:i" }}
+                {% elif record.is_incomplete %}
+                  <span class="text-warning" title="Checked in but never checked out">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                    <span class="visually-hidden">No check-out recorded</span>
+                  </span>
+                {% else %}
+                  <span class="text-body-secondary">-</span>
+                {% endif %}
+              </td>
+              <td class="d-none d-md-table-cell text-nowrap">
+                {% if record.check_out %}{{ record.work_duration }}{% else %}<span class="text-body-secondary">-</span>{% endif %}
+              </td>
+              <td><span class="badge text-bg-{{ record.status|status_badge }}">{{ record.get_status_display }}</span></td>
+              <td class="d-none d-xl-table-cell small text-body-secondary">{{ record.notes|truncatechars:60 }}</td>
+              {% if can_manage %}
+                <td class="text-end text-nowrap">
+                  <a class="btn btn-sm btn-outline-primary" href="{% url 'attendance:update' record.pk %}" title="Edit">
+                    <i class="bi bi-pencil"></i><span class="visually-hidden">Edit this record</span>
+                  </a>
+                  <form method="post" action="{% url 'attendance:delete' record.pk %}" class="d-inline"
+                        data-confirm="Delete the attendance record of {{ record.employee.full_name }} on {{ record.date|date:'d M Y' }}?">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                      <i class="bi bi-trash"></i><span class="visually-hidden">Delete this record</span>
+                    </button>
+                  </form>
+                </td>
+              {% endif %}
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="{% if can_manage %}9{% elif is_manager %}8{% else %}6{% endif %}"
+                  class="text-center text-body-secondary py-5">
+                <i class="bi bi-calendar-x fs-1 d-block mb-2"></i>
+                {% if not my_employee and not is_manager %}
+                  Your login is not linked to an employee record yet, so there is no attendance to show.
+                  Please contact HR.
+                {% else %}
+                  No attendance records match these filters.
+                  <div class="mt-2"><a href="{% url 'attendance:list' %}?date_from=&amp;date_to=">Show all dates</a></div>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% include "includes/pagination.html" %}
+
+  {# ---------- Mark absentees dialog (HR / Admin) ---------- #}
+  {% if can_manage %}
+    <div class="modal fade" id="absenteesModal" tabindex="-1" aria-labelledby="absenteesModalLabel" aria-hidden="true">
+      <div class="modal-dialog">
+        <form method="post" action="{% url 'attendance:mark_absentees' %}" class="modal-content">
+          {% csrf_token %}
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="absenteesModalLabel">Mark absentees</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p>
+              Creates an <strong>Absent</strong> record for every employee who was employed on the chosen
+              day and has no record. Employees whose status is On leave get an <strong>On leave</strong>
+              record instead. Run it once the day has ended.
+            </p>
+            <p class="small text-body-secondary">Weekends and future dates are refused. Existing records are never changed.</p>
+            <label for="absentees-date" class="form-label">Date</label>
+            <input type="date" name="date" id="absentees-date" class="form-control" required
+                   value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}">
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-warning">Mark absentees</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+
+{% endblock %}
