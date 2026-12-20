@@ -1,0 +1,126 @@
+:root {
+  --navbar-height: 56px;
+  --sidebar-width: 250px;
+}
+
+body {
+  background-color: var(--bs-tertiary-bg);
+}
+
+/* ---------- Layout ---------- */
+.app-navbar { min-height: var(--navbar-height); }
+
+.app-layout {
+  display: flex;
+  min-height: calc(100vh - var(--navbar-height));
+}
+
+.app-main {
+  flex: 1 1 auto;
+  min-width: 0;               /* wide tables scroll instead of stretching the page */
+  display: flex;
+  flex-direction: column;
+}
+
+.app-content { flex: 1 0 auto; padding: 1.5rem; }
+
+.app-footer {
+  padding: 1rem 1.5rem;
+  font-size: .85rem;
+  color: var(--bs-secondary-color);
+  background-color: var(--bs-body-bg);
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: 1.5rem;
+}
+
+/* ---------- Sidebar ----------
+   Below 992px it is a slide-in panel (Bootstrap offcanvas).
+   From 992px it is a sticky column next to the content. */
+.app-sidebar { flex: 0 0 0; width: 0; }
+
+#appSidebar { --bs-offcanvas-width: 270px; }
+
+.sidebar-nav { width: 100%; padding: 1rem .75rem; }
+
+.sidebar-nav .nav-link {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .55rem .75rem;
+  border-radius: .5rem;
+  color: var(--bs-body-color);
+}
+
+.sidebar-nav .nav-link:hover { background-color: var(--bs-tertiary-bg); }
+
+.sidebar-nav .nav-link.active {
+  background-color: var(--bs-primary-bg-subtle);
+  color: var(--bs-primary-text-emphasis);
+  font-weight: 600;
+}
+
+.sidebar-nav .nav-link i { font-size: 1.05rem; }
+
+.sidebar-heading {
+  list-style: none;
+  padding: 1rem .75rem .25rem;
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--bs-secondary-color);
+}
+
+@media (min-width: 992px) {
+  .app-sidebar {
+    flex: 0 0 var(--sidebar-width);
+    width: var(--sidebar-width);
+    position: sticky;
+    top: var(--navbar-height);
+    align-self: flex-start;
+    height: calc(100vh - var(--navbar-height));
+    overflow-y: auto;
+    background-color: var(--bs-body-bg);
+    border-right: 1px solid var(--bs-border-color);
+  }
+}
+
+/* ---------- Messages and error pages ---------- */
+.messages-container { margin-bottom: 1rem; }
+
+.error-page { max-width: 520px; margin: 3rem auto; }
+.error-code { font-size: 6rem; font-weight: 700; line-height: 1; }
+
+/* ---------- Print (payslips, reports) ---------- */
+@media print {
+  .app-navbar, .app-sidebar, .app-footer, .messages-container, .no-print { display: none !important; }
+  body { background: #fff; }
+  .app-content { padding: 0; }
+  .card { box-shadow: none !important; border: 1px solid #ccc; }
+}
+
+/* ---------- Sign-in and password-reset pages ---------- */
+.auth-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - 8rem);
+  padding: 1rem 0;
+}
+
+.auth-card { width: 100%; max-width: 420px; }
+
+.auth-brand { text-align: center; margin-bottom: 1.25rem; }
+.auth-brand i { font-size: 2.5rem; color: var(--bs-primary); }
+.auth-brand-name { font-weight: 700; font-size: 1.05rem; }
+
+/* Django's password rules arrive as a <ul> */
+.password-help ul { margin: .35rem 0 0; padding-left: 1.1rem; }

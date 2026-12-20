@@ -1,0 +1,11 @@
+@media (max-width: 991.98px) {
+  .app-content { padding: 1rem; }
+  .app-footer { padding: 1rem; }
+}
+
+@media (max-width: 575.98px) {
+  .app-content { padding: .75rem; }
+  .page-header { margin-bottom: 1rem; }
+  .error-page { margin: 1.5rem auto; }
+  .error-code { font-size: 4.5rem; }
+}
