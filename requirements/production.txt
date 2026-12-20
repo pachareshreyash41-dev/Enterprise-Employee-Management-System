@@ -1,0 +1,10 @@
+-r base.txt
+
+# WSGI server
+gunicorn>=23.0,<26.0
+
+# Static file serving
+whitenoise>=6.9,<7.0
+
+# PostgreSQL driver
+psycopg[binary]>=3.2,<4.0

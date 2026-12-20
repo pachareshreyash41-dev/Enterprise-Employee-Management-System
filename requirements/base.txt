@@ -1,0 +1,15 @@
+# Core framework
+Django>=5.2,<6.1
+django-environ>=0.12,<1.0
+
+# Filtering
+django-filter>=25.1,<26.0
+
+# Image handling
+Pillow>=11.0,<13.0
+
+# Excel reports
+openpyxl>=3.1.5,<4.0
+
+# PDF generation
+reportlab>=4.2,<5.0
