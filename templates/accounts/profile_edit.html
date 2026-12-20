@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.errors %}
+              <div class="alert alert-danger py-2" role="alert">
+                <i class="bi bi-exclamation-octagon-fill me-2"></i>Please correct the errors below.
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="row g-3">
+              {% for field in form %}
+                <div class="col-md-6">
+                  <label for="{{ field.id_for_label }}" class="form-label">
+                    {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                  </label>
+                  {{ field }}
+                  {% if field.name == "email" %}
+                    <div class="form-text">Password reset links are sent to this address.</div>
+                  {% elif field.name == "phone" %}
+                    <div class="form-text">10-15 digits, with an optional leading +.</div>
+                  {% endif %}
+                  {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                  {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+              {% endfor %}
+            </div>
+
+            <hr class="my-4">
+
+            {# Not editable here. The form leaves these out on purpose #}
+            <dl class="row gy-2 mb-3">
+              <dt class="col-sm-3 text-body-secondary fw-normal">Username</dt>
+              <dd class="col-sm-9 mb-0">{{ user.username }}</dd>
+              <dt class="col-sm-3 text-body-secondary fw-normal">Role</dt>
+              <dd class="col-sm-9 mb-0">{{ user.get_role_display }}</dd>
+            </dl>
+            <p class="small text-body-secondary">
+              Your username and role can only be changed by an administrator. This page edits your
+              login account only; your employee record (department, work email, salary) is
+              maintained by HR.
+            </p>
+
+            <div class="d-flex flex-wrap gap-2">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg me-1"></i>Save changes
+              </button>
+              <a href="{% url 'accounts:profile' %}" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
