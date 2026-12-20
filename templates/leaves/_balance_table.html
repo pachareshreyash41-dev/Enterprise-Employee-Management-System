@@ -1,0 +1,42 @@
+{# Needs `balances` (rows from services.get_balances). Optional: highlight=<leave type pk>, with_data=True #}
+<div class="table-responsive">
+  <table class="table table-sm align-middle mb-0">
+    <thead>
+      <tr>
+        <th scope="col">Leave type</th>
+        <th scope="col" class="text-end">Allocated</th>
+        <th scope="col" class="text-end">Used</th>
+        <th scope="col" class="text-end">Pending</th>
+        <th scope="col" class="text-end">Available</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in balances %}
+        <tr{% if highlight and row.leave_type.pk == highlight %} class="table-active"{% endif %}{% if with_data %} data-leave-type="{{ row.leave_type.pk }}" data-year="{{ row.year|stringformat:'d' }}" data-available="{% if row.is_unlimited %}unlimited{% else %}{{ row.available|stringformat:'s' }}{% endif %}"{% endif %}>
+          <td>
+            {{ row.leave_type.name }}
+            {% if not row.leave_type.is_paid %}<span class="badge text-bg-secondary ms-1">Unpaid</span>{% endif %}
+          </td>
+          <td class="text-end">
+            {% if row.is_unlimited %}<span class="text-body-secondary">-</span>{% else %}{{ row.allocated|floatformat:"-1" }}{% endif %}
+          </td>
+          <td class="text-end">{{ row.used|floatformat:"-1" }}</td>
+          <td class="text-end">{{ row.pending|floatformat:"-1" }}</td>
+          <td class="text-end fw-semibold">
+            {% if row.is_unlimited %}
+              <span class="fw-normal text-body-secondary">No limit</span>
+            {% elif row.available > 0 %}
+              {{ row.available|floatformat:"-1" }}
+            {% else %}
+              0
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr>
+          <td colspan="5" class="text-center text-body-secondary py-3">No leave types have been set up yet.</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

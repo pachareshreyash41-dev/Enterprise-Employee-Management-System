@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  {% if pending_review_count %}
+    <a class="btn btn-outline-warning" href="{% url 'leaves:list' %}?scope=review">
+      <i class="bi bi-hourglass-split me-1"></i>Awaiting review
+      <span class="badge text-bg-warning ms-1">{{ pending_review_count }}</span>
+    </a>
+  {% endif %}
+  {% if my_employee %}
+    <a class="btn btn-primary" href="{% url 'leaves:create' %}">
+      <i class="bi bi-calendar2-plus me-1"></i>Apply for leave
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+  {% if not my_employee %}
+    <div class="alert alert-info py-2 small">
+      <i class="bi bi-info-circle-fill me-2"></i>
+      Your login is not linked to an employee record, so you cannot apply for leave. Please contact HR.
+    </div>
+  {% endif %}
+
+  {% if not is_hr %}
+    <div class="alert alert-secondary py-2 small">
+      <i class="bi bi-eye me-2"></i>
+      {% if is_manager %}
+        You can see your own requests and those of the people who report to you.
+      {% else %}
+        You can see your own leave requests.
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {# ---------- My balances ---------- #}
+  {% if my_employee and balances %}
+    <h2 class="h6 text-body-secondary mb-2">Your leave balance for {{ balances.0.year }}</h2>
+    <div class="row row-cols-2 row-cols-md-4 g-2 mb-3">
+      {% for row in balances %}
+        <div class="col">
+          <div class="card shadow-sm h-100">
+            <div class="card-body py-2 px-3">
+              <div class="small text-body-secondary">
+                {{ row.leave_type.name }}
+                {% if not row.leave_type.is_paid %}<span class="badge text-bg-secondary">Unpaid</span>{% endif %}
+              </div>
+              {% if row.is_unlimited %}
+                <div class="fs-5 fw-bold">No limit</div>
+                <div class="small text-body-secondary">{{ row.used|floatformat:"-1" }} used</div>
+              {% else %}
+                <div class="fs-4 fw-bold">
+                  {% if row.available > 0 %}{{ row.available|floatformat:"-1" }}{% else %}0{% endif %}
+                  <span class="fs-6 fw-normal text-body-secondary">available</span>
+                </div>
+                <div class="small text-body-secondary">
+                  of {{ row.allocated|floatformat:"-1" }} &middot; {{ row.used|floatformat:"-1" }} used{% if row.pending %} &middot; {{ row.pending|floatformat:"-1" }} pending{% endif %}
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+
+  {# ---------- Filters ---------- #}
+  <form method="get" class="card shadow-sm mb-3">
+    <div class="card-body">
+
+      {% if filter_form.errors %}
+        <div class="alert alert-warning py-2 small" role="alert">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>
+          The filters could not be applied, so every request you can see is listed.
+          {% for error in filter_form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      {% endif %}
+
+      <div class="row g-2">
+        {% if is_manager %}
+          <div class="col-12 col-lg-3">
+            <label for="{{ filter_form.q.id_for_label }}" class="form-label small mb-1">{{ filter_form.q.label }}</label>
+            {{ filter_form.q }}
+          </div>
+          <div class="col-6 col-lg-3">
+            <label for="{{ filter_form.scope.id_for_label }}" class="form-label small mb-1">Show</label>
+            {{ filter_form.scope }}
+          </div>
+        {% endif %}
+        <div class="col-6 col-lg-3">
+          <label for="{{ filter_form.status.id_for_label }}" class="form-label small mb-1">{{ filter_form.status.label }}</label>
+          {{ filter_form.status }}
+        </div>
+        <div class="col-6 col-lg-3">
+          <label for="{{ filter_form.leave_type.id_for_label }}" class="form-label small mb-1">Leave type</label>
+          {{ filter_form.leave_type }}
+        </div>
+        <div class="col-6 col-lg-3">
+          <label for="{{ filter_form.date_from.id_for_label }}" class="form-label small mb-1">Leave overlapping from</label>
+          {{ filter_form.date_from }}
+          {% for error in filter_form.date_from.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-6 col-lg-3">
+          <label for="{{ filter_form.date_to.id_for_label }}" class="form-label small mb-1">to</label>
+          {{ filter_form.date_to }}
+          {% for error in filter_form.date_to.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-search me-1"></i>Apply
+        </button>
+        <a class="btn btn-outline-secondary" href="{% url 'leaves:list' %}">Reset</a>
+      </div>
+    </div>
+  </form>
+
+  {# ---------- Counts for the filtered requests ---------- #}
+  <div class="row row-cols-2 row-cols-md-4 g-2 mb-3">
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Pending</div>
+        <div class="fs-4 fw-bold text-warning-emphasis">{{ status_counts.pending }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Approved</div>
+        <div class="fs-4 fw-bold text-success">{{ status_counts.approved }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Rejected</div>
+        <div class="fs-4 fw-bold text-danger">{{ status_counts.rejected }}</div>
+      </div></div>
+    </div>
+    <div class="col">
+      <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+        <div class="small text-body-secondary">Cancelled</div>
+        <div class="fs-4 fw-bold text-secondary">{{ status_counts.cancelled }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  {# ---------- Requests ---------- #}
+  <div class="card shadow-sm">
+    <div class="card-header bg-body">
+      <span class="fw-semibold">
+        {{ page_obj.paginator.count }} request{{ page_obj.paginator.count|pluralize }}
+      </span>
+      <span class="small text-body-secondary ms-2">The counts above cover all of them, not just this page.</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            {% if is_manager %}<th scope="col">Employee</th>{% endif %}
+            <th scope="col">Leave type</th>
+            <th scope="col">Dates</th>
+            <th scope="col" class="d-none d-xl-table-cell">Reason</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="d-none d-lg-table-cell">Applied</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for leave in leave_requests %}
+            <tr>
+              {% if is_manager %}
+                <td>
+                  <a class="fw-semibold text-decoration-none" href="{{ leave.employee.get_absolute_url }}">{{ leave.employee.full_name }}</a>
+                  {% if my_employee and leave.employee_id == my_employee.pk %}
+                    <span class="badge text-bg-light border ms-1">You</span>
+                  {% endif %}
+                  <div class="small text-body-secondary">{{ leave.employee.employee_id }} &middot; {{ leave.employee.department.name }}</div>
+                </td>
+              {% endif %}
+              <td>
+                {{ leave.leave_type.name }}
+                {% if not leave.leave_type.is_paid %}<span class="badge text-bg-secondary ms-1">Unpaid</span>{% endif %}
+              </td>
+              <td class="text-nowrap">
+                {{ leave.start_date|date:"d M Y" }}{% if leave.start_date != leave.end_date %} &ndash; {{ leave.end_date|date:"d M Y" }}{% endif %}
+                <div class="small text-body-secondary">
+                  {{ leave.days_label }}{% if leave.is_ongoing %} &middot; <span class="text-success fw-semibold">On leave now</span>{% endif %}
+                </div>
+              </td>
+              <td class="d-none d-xl-table-cell small text-body-secondary">{{ leave.reason|truncatechars:60 }}</td>
+              <td>
+                <span class="badge text-bg-{{ leave.status|status_badge }}">{{ leave.get_status_display }}</span>
+                {% if leave.status == "approved" or leave.status == "rejected" %}
+                  {% if leave.reviewed_by %}
+                    <div class="small text-body-secondary">by {{ leave.reviewed_by.get_full_name|default:leave.reviewed_by.username }}</div>
+                  {% endif %}
+                {% endif %}
+              </td>
+              <td class="d-none d-lg-table-cell text-nowrap">{{ leave.created_at|date:"d M Y" }}</td>
+              <td class="text-end text-nowrap">
+                {% if leave.can_review %}
+                  <a class="btn btn-sm btn-success" href="{% url 'leaves:review' leave.pk %}">
+                    <i class="bi bi-check2-square me-1"></i>Review
+                  </a>
+                {% endif %}
+                <a class="btn btn-sm btn-outline-secondary" href="{{ leave.get_absolute_url }}" title="View">
+                  <i class="bi bi-eye"></i><span class="visually-hidden">View this request</span>
+                </a>
+                {% if leave.can_cancel %}
+                  <form method="post" action="{% url 'leaves:cancel' leave.pk %}" class="d-inline"
+                        data-confirm="Cancel this leave request?{% if leave.is_approved %} The days return to the balance and the On leave attendance days are removed.{% endif %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Cancel request">
+                      <i class="bi bi-x-lg"></i><span class="visually-hidden">Cancel this request</span>
+                    </button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="{% if is_manager %}7{% else %}6{% endif %}" class="text-center text-body-secondary py-5">
+                <i class="bi bi-calendar2-x fs-1 d-block mb-2"></i>
+                No leave requests found.
+                <div class="mt-2">
+                  {% if request.GET %}
+                    <a href="{% url 'leaves:list' %}">Clear the filters</a>
+                  {% elif my_employee %}
+                    <a href="{% url 'leaves:create' %}">Apply for leave</a>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% include "includes/pagination.html" %}
+
+{% endblock %}

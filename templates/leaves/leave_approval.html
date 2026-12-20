@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block header_actions %}
+  <a class="btn btn-outline-secondary" href="{% url 'leaves:list' %}?scope=review">
+    <i class="bi bi-arrow-left me-1"></i>Back to requests
+  </a>
+{% endblock %}
+
+{% block content %}
+{% with emp=leave_request.employee %}
+  <div class="row g-3">
+
+    {# ================= Request and decision ================= #}
+    <div class="col-lg-7">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body d-flex justify-content-between align-items-center">
+          <h2 class="h6 mb-0">{{ leave_request.leave_type.name }} &middot; {{ leave_request.days_label }}</h2>
+          <span class="badge text-bg-warning">Pending</span>
+        </div>
+        <div class="card-body">
+          <dl class="row gy-2 mb-0 detail-list">
+            <dt class="col-sm-4">Employee</dt>
+            <dd class="col-sm-8 mb-0">
+              <a href="{{ emp.get_absolute_url }}">{{ emp.full_name }}</a>
+              <div class="small text-body-secondary">{{ emp.employee_id }} &middot; {{ emp.designation }}</div>
+            </dd>
+
+            <dt class="col-sm-4">Department</dt>
+            <dd class="col-sm-8 mb-0">{{ emp.department.name }}</dd>
+
+            <dt class="col-sm-4">Leave type</dt>
+            <dd class="col-sm-8 mb-0">
+              {{ leave_request.leave_type.name }}
+              {% if leave_request.leave_type.is_paid %}
+                <span class="badge text-bg-light border">Paid</span>
+              {% else %}
+                <span class="badge text-bg-secondary">Unpaid</span>
+              {% endif %}
+            </dd>
+
+            <dt class="col-sm-4">Dates</dt>
+            <dd class="col-sm-8 mb-0">
+              {{ leave_request.start_date|date:"l, d M Y" }}
+              {% if leave_request.start_date != leave_request.end_date %}
+                <span class="text-body-secondary">to</span> {{ leave_request.end_date|date:"l, d M Y" }}
+              {% endif %}
+            </dd>
+
+            <dt class="col-sm-4">Working days</dt>
+            <dd class="col-sm-8 mb-0">{{ leave_request.days_label }} <span class="text-body-secondary">(Mon-Fri)</span></dd>
+
+            <dt class="col-sm-4">Applied on</dt>
+            <dd class="col-sm-8 mb-0">{{ leave_request.created_at|date:"d M Y, H:i" }}</dd>
+
+            <dt class="col-sm-4">Reason</dt>
+            <dd class="col-sm-8 mb-0">
+              <div class="border-start border-3 ps-3">{{ leave_request.reason|linebreaksbr }}</div>
+            </dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Your decision</h2></div>
+        <div class="card-body">
+
+          {# The form is left without novalidate on purpose: the Reject button makes the note required #}
+          <form method="post" id="review-form">
+            {% csrf_token %}
+
+            {% if form.non_field_errors or form.action.errors %}
+              <div class="alert alert-danger py-2" role="alert">
+                {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                {% for error in form.action.errors %}<div>{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="mb-3">
+              <label for="{{ form.review_note.id_for_label }}" class="form-label">Note</label>
+              {{ form.review_note }}
+              <div class="form-text">{{ form.review_note.help_text }}</div>
+              {% for error in form.review_note.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+              <button type="submit" name="action" value="approve" class="btn btn-success">
+                <i class="bi bi-check-lg me-1"></i>Approve
+              </button>
+              <button type="submit" name="action" value="reject" class="btn btn-danger">
+                <i class="bi bi-x-lg me-1"></i>Reject
+              </button>
+              <a href="{% url 'leaves:detail' leave_request.pk %}" class="btn btn-outline-secondary">Back to details</a>
+            </div>
+          </form>
+
+        </div>
+      </div>
+
+    </div>
+
+    {# ================= Balance check ================= #}
+    <div class="col-lg-5">
+
+      {% for row in balances %}
+        {% if row.leave_type.pk == leave_request.leave_type_id %}
+          {% if row.is_unlimited %}
+            <div class="alert alert-info py-2 small">
+              <i class="bi bi-infinity me-1"></i>
+              {{ row.leave_type.name }} has no balance limit, so there is nothing to check.
+            </div>
+          {% elif leave_request.days > row.remaining %}
+            <div class="alert alert-danger py-2 small">
+              <i class="bi bi-exclamation-octagon-fill me-1"></i>
+              <strong>Not enough balance.</strong> {{ emp.first_name }} has
+              {% if row.remaining > 0 %}{{ row.remaining|floatformat:"-1" }}{% else %}0{% endif %}
+              approved-leave day(s) left and this request needs {{ leave_request.days }}.
+              Approving it will be refused. You can reject it, or ask HR to adjust the balance first.
+            </div>
+          {% else %}
+            <div class="alert alert-success py-2 small">
+              <i class="bi bi-check-circle-fill me-1"></i>
+              <strong>Enough balance.</strong> {{ emp.first_name }} has {{ row.remaining|floatformat:"-1" }}
+              day(s) left, and this request needs {{ leave_request.days }}.
+            </div>
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body">
+          <h2 class="h6 mb-0">Balance of {{ emp.first_name }} for {{ leave_request.start_date.year }}</h2>
+        </div>
+        <div class="card-body p-2">
+          {% include "leaves/_balance_table.html" with highlight=leave_request.leave_type_id %}
+        </div>
+        <div class="card-footer bg-body small text-body-secondary">
+          Pending includes this request. Approval is checked against the days left after approved leave only.
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-body small">
+          <ul class="ps-3 mb-0">
+            <li class="mb-1">Approving takes the days from the balance and marks the weekdays as On leave in attendance.</li>
+            <li class="mb-1">Days the employee has already worked are left as they are.</li>
+            <li>Rejecting needs a reason, which the employee will see.</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    // Rejecting needs a reason, so ask for it in the browser before the server has to
+    var note = document.getElementById("{{ form.review_note.id_for_label }}");
+    if (!note) { return; }
+    document.querySelectorAll('#review-form button[name="action"]').forEach(function (button) {
+      button.addEventListener("click", function () {
+        note.required = (button.value === "reject");
+      });
+    });
+  })();
+</script>
+{% endblock %}

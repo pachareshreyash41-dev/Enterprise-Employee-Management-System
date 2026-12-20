@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  <a class="btn btn-outline-secondary" href="{% url 'leaves:list' %}">
+    <i class="bi bi-arrow-left me-1"></i>All requests
+  </a>
+  {% if can_review %}
+    <a class="btn btn-success" href="{% url 'leaves:review' leave_request.pk %}">
+      <i class="bi bi-check2-square me-1"></i>Review
+    </a>
+  {% endif %}
+  {% if can_cancel %}
+    <form method="post" action="{% url 'leaves:cancel' leave_request.pk %}"
+          data-confirm="Cancel this leave request?{% if leave_request.is_approved %} The days return to the balance and the On leave attendance days are removed.{% endif %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-danger">
+        <i class="bi bi-x-circle me-1"></i>Cancel request
+      </button>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% with emp=leave_request.employee %}
+
+  {# ---------- Where the request stands ---------- #}
+  {% if leave_request.status == "pending" %}
+    <div class="alert alert-warning d-flex align-items-start gap-2">
+      <i class="bi bi-hourglass-split"></i>
+      <div>
+        This request is <strong>waiting for review</strong>.
+        {% if can_review %}You can approve or reject it.{% elif is_own_request %}You will see the decision here.{% endif %}
+      </div>
+    </div>
+  {% elif leave_request.status == "approved" %}
+    <div class="alert alert-success d-flex align-items-start gap-2">
+      <i class="bi bi-check-circle-fill"></i>
+      <div>
+        <strong>Approved</strong>{% if leave_request.reviewed_by %} by {{ leave_request.reviewed_by.get_full_name|default:leave_request.reviewed_by.username }}{% endif %}{% if leave_request.reviewed_at %} on {{ leave_request.reviewed_at|date:"d M Y, H:i" }}{% endif %}.
+        The days are taken from the balance and shown as On leave in attendance.
+        {% if leave_request.is_ongoing %}<strong>The leave is under way now.</strong>{% endif %}
+      </div>
+    </div>
+  {% elif leave_request.status == "rejected" %}
+    <div class="alert alert-danger d-flex align-items-start gap-2">
+      <i class="bi bi-x-circle-fill"></i>
+      <div>
+        <strong>Rejected</strong>{% if leave_request.reviewed_by %} by {{ leave_request.reviewed_by.get_full_name|default:leave_request.reviewed_by.username }}{% endif %}{% if leave_request.reviewed_at %} on {{ leave_request.reviewed_at|date:"d M Y, H:i" }}{% endif %}.
+        The days were not taken from the balance.
+      </div>
+    </div>
+  {% else %}
+    <div class="alert alert-secondary d-flex align-items-start gap-2">
+      <i class="bi bi-slash-circle"></i>
+      <div>
+        <strong>Cancelled</strong>{% if leave_request.updated_by %} by {{ leave_request.updated_by.get_full_name|default:leave_request.updated_by.username }}{% endif %} on {{ leave_request.updated_at|date:"d M Y, H:i" }}.
+        The days are back in the balance.
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="row g-3">
+
+    {# ================= Request ================= #}
+    <div class="col-lg-7">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body d-flex justify-content-between align-items-center">
+          <h2 class="h6 mb-0">{{ leave_request.leave_type.name }} &middot; {{ leave_request.days_label }}</h2>
+          <span class="badge text-bg-{{ leave_request.status|status_badge }}">{{ leave_request.get_status_display }}</span>
+        </div>
+        <div class="card-body">
+          <dl class="row gy-2 mb-0 detail-list">
+            <dt class="col-sm-4">Employee</dt>
+            <dd class="col-sm-8 mb-0">
+              <a href="{{ emp.get_absolute_url }}">{{ emp.full_name }}</a>
+              {% if is_own_request %}<span class="badge text-bg-light border ms-1">You</span>{% endif %}
+              <div class="small text-body-secondary">{{ emp.employee_id }} &middot; {{ emp.designation }}</div>
+            </dd>
+
+            <dt class="col-sm-4">Department</dt>
+            <dd class="col-sm-8 mb-0">{{ emp.department.name }}</dd>
+
+            <dt class="col-sm-4">Leave type</dt>
+            <dd class="col-sm-8 mb-0">
+              {{ leave_request.leave_type.name }}
+              {% if leave_request.leave_type.is_paid %}
+                <span class="badge text-bg-light border">Paid</span>
+              {% else %}
+                <span class="badge text-bg-secondary">Unpaid</span>
+              {% endif %}
+            </dd>
+
+            <dt class="col-sm-4">Dates</dt>
+            <dd class="col-sm-8 mb-0">
+              {{ leave_request.start_date|date:"l, d M Y" }}
+              {% if leave_request.start_date != leave_request.end_date %}
+                <span class="text-body-secondary">to</span> {{ leave_request.end_date|date:"l, d M Y" }}
+              {% endif %}
+            </dd>
+
+            <dt class="col-sm-4">Working days</dt>
+            <dd class="col-sm-8 mb-0">{{ leave_request.days_label }} <span class="text-body-secondary">(Mon-Fri)</span></dd>
+
+            <dt class="col-sm-4">Reason</dt>
+            <dd class="col-sm-8 mb-0">{{ leave_request.reason|linebreaksbr }}</dd>
+
+            <dt class="col-sm-4">Applied on</dt>
+            <dd class="col-sm-8 mb-0">{{ leave_request.created_at|date:"d M Y, H:i" }}</dd>
+          </dl>
+        </div>
+      </div>
+
+      {% if leave_request.reviewed_at %}
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-body"><h2 class="h6 mb-0">Review</h2></div>
+          <div class="card-body">
+            <dl class="row gy-2 mb-0 detail-list">
+              <dt class="col-sm-4">Reviewed by</dt>
+              <dd class="col-sm-8 mb-0">
+                {% if leave_request.reviewed_by %}
+                  {{ leave_request.reviewed_by.get_full_name|default:leave_request.reviewed_by.username }}
+                  <span class="text-body-secondary">({{ leave_request.reviewed_by.get_role_display }})</span>
+                {% else %}
+                  -
+                {% endif %}
+              </dd>
+
+              <dt class="col-sm-4">Reviewed on</dt>
+              <dd class="col-sm-8 mb-0">{{ leave_request.reviewed_at|date:"d M Y, H:i" }}</dd>
+
+              <dt class="col-sm-4">Note</dt>
+              <dd class="col-sm-8 mb-0">
+                {% if leave_request.review_note %}
+                  {{ leave_request.review_note|linebreaksbr }}
+                {% else %}
+                  <span class="text-body-secondary">No note.</span>
+                {% endif %}
+              </dd>
+            </dl>
+          </div>
+        </div>
+      {% endif %}
+
+    </div>
+
+    {# ================= Balance and links ================= #}
+    <div class="col-lg-5">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body">
+          <h2 class="h6 mb-0">
+            {% if is_own_request %}Your balance{% else %}Balance of {{ emp.first_name }}{% endif %}
+            for {{ leave_request.start_date.year }}
+          </h2>
+        </div>
+        <div class="card-body p-2">
+          {% include "leaves/_balance_table.html" with highlight=leave_request.leave_type_id %}
+        </div>
+        <div class="card-footer bg-body small text-body-secondary">
+          The highlighted row is this request's leave type. Used counts approved leave only.
+        </div>
+      </div>
+
+      {% if leave_request.is_approved %}
+        <div class="list-group shadow-sm">
+          <a class="list-group-item list-group-item-action"
+             href="{% url 'attendance:list' %}?q={{ emp.employee_id|urlencode }}&amp;date_from={{ leave_request.start_date|date:'Y-m-d' }}&amp;date_to={{ leave_request.end_date|date:'Y-m-d' }}">
+            <i class="bi bi-calendar-check me-2"></i>Attendance for these dates
+          </a>
+        </div>
+      {% endif %}
+
+    </div>
+  </div>
+
+{% endwith %}
+{% endblock %}

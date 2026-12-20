@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block header_actions %}
+  <a class="btn btn-outline-secondary" href="{% url 'leaves:list' %}">
+    <i class="bi bi-arrow-left me-1"></i>Back to requests
+  </a>
+{% endblock %}
+
+{% block content %}
+  <div class="row g-3">
+
+    {# ================= Form ================= #}
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+          {% if not form.fields.leave_type.queryset.exists %}
+            <div class="alert alert-warning">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>
+              No leave types are available yet, so a request cannot be made. Please ask HR to set them up.
+            </div>
+          {% endif %}
+
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            {# Balance, overlap and date-rule problems arrive here, not under a single field #}
+            {% if form.errors %}
+              <div class="alert alert-danger" role="alert">
+                <i class="bi bi-exclamation-octagon-fill me-2"></i>Your request could not be submitted.
+                {% for error in form.non_field_errors %}<div class="mt-1">{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="row g-3">
+              {% for field in form %}
+                <div class="{% if field.name == 'start_date' or field.name == 'end_date' %}col-md-6{% else %}col-12{% endif %}">
+                  <label for="{{ field.id_for_label }}" class="form-label">
+                    {{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}
+                  </label>
+                  {{ field }}
+                  {% if field.name == "reason" %}
+                    <div class="form-text">Up to 500 characters. Your reviewer will read this.</div>
+                  {% endif %}
+                  {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                  {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+
+                {% if field.name == "end_date" %}
+                  <div class="col-12">
+                    <div id="days-preview" class="small text-body-secondary" aria-live="polite"></div>
+                  </div>
+                {% endif %}
+              {% endfor %}
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-send me-1"></i>Submit request
+              </button>
+              <a href="{% url 'leaves:list' %}" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </div>
+
+    {# ================= Side panel ================= #}
+    <div class="col-lg-5">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body">
+          <h2 class="h6 mb-0">Your balance{% if balances %} for {{ balances.0.year }}{% endif %}</h2>
+        </div>
+        <div class="card-body p-2">
+          {% include "leaves/_balance_table.html" with with_data=True %}
+        </div>
+        <div class="card-footer bg-body small text-body-secondary">
+          Used counts approved leave only. Days in pending requests are held back until they are decided.
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Good to know</h2></div>
+        <div class="card-body small">
+          {% with manager=user.employee.manager %}
+            <ul class="ps-3 mb-0">
+              <li class="mb-1">
+                HR or an administrator can review your request{% if manager %}, and so can your
+                reporting manager ({{ manager.full_name }}) if they have manager access{% endif %}.
+                Nobody can review their own request.
+              </li>
+              <li class="mb-1">Only working days (Monday to Friday) are counted. There is no holiday calendar yet.</li>
+              <li class="mb-1">A request cannot cross into a new calendar year. Send one request for each year.</li>
+              <li class="mb-1">Leave can start up to 30 days in the past, and it cannot overlap another pending or approved request.</li>
+              <li class="mb-1">Half days are not supported. Requests are for full days.</li>
+              <li>A request cannot be edited. Cancel it and apply again.</li>
+            </ul>
+          {% endwith %}
+        </div>
+      </div>
+
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    var typeSelect = document.getElementById("id_leave_type");
+    var startInput = document.getElementById("id_start_date");
+    var endInput = document.getElementById("id_end_date");
+    var preview = document.getElementById("days-preview");
+    if (!typeSelect || !startInput || !endInput || !preview) { return; }
+
+    // Balance per leave type, read from the table beside the form
+    var balances = {};
+    document.querySelectorAll("tr[data-leave-type]").forEach(function (row) {
+      balances[row.dataset.leaveType] = {
+        available: row.dataset.available,
+        year: parseInt(row.dataset.year, 10)
+      };
+    });
+
+    function parse(value) {
+      if (!value) { return null; }
+      var p = value.split("-");
+      return new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+    }
+
+    function workingDays(from, to) {
+      var count = 0, day = new Date(from.getTime());
+      while (day <= to) {
+        var weekday = day.getDay();
+        if (weekday !== 0 && weekday !== 6) { count++; }
+        day.setDate(day.getDate() + 1);
+      }
+      return count;
+    }
+
+    function show(text, isProblem) {
+      preview.className = "small " + (isProblem ? "text-danger" : "text-body-secondary");
+      preview.textContent = text;
+    }
+
+    function update() {
+      var start = parse(startInput.value), end = parse(endInput.value);
+      show("", false);
+      if (!start || !end) { return; }
+
+      if (end < start) { show("The end date cannot be before the start date.", true); return; }
+      if (start.getFullYear() !== end.getFullYear()) {
+        show("A request cannot span two calendar years. Please send one request for each year.", true);
+        return;
+      }
+
+      var days = workingDays(start, end);
+      if (!days) { show("These dates contain no working days (Mon-Fri).", true); return; }
+
+      var text = days + " working day" + (days === 1 ? "" : "s") + " (Mon-Fri).";
+      var balance = balances[typeSelect.value];
+
+      if (balance && balance.available !== "unlimited") {
+        var left = parseFloat(balance.available);
+        if (!isNaN(left) && balance.year === start.getFullYear()) {
+          if (days > left) {
+            show(text + " You have only " + Math.max(left, 0) + " day(s) available for this leave type in " + balance.year + ".", true);
+            return;
+          }
+          text += " You have " + left + " available.";
+        }
+      }
+      show(text, false);
+    }
+
+    startInput.addEventListener("change", function () {
+      if (startInput.value && (!endInput.value || endInput.value < startInput.value)) {
+        endInput.value = startInput.value;
+      }
+      endInput.min = startInput.value;
+      update();
+    });
+    [typeSelect, endInput].forEach(function (input) {
+      input.addEventListener("change", update);
+    });
+    update();
+  })();
+</script>
+{% endblock %}
