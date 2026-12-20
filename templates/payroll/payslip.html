@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{# The page header is the screen-only toolbar; the sheet below is what gets printed #}
+{% block page_header %}
+  <div class="page-header no-print">
+    <div>
+      <h1 class="h3 mb-0">Payslip</h1>
+      <div class="text-body-secondary">{{ payroll.period_label }} &middot; {{ employee.full_name }}</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>Print
+      </button>
+      <a class="btn btn-outline-primary" href="{% url 'payroll:payslip_pdf' payroll.pk %}">
+        <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF
+      </a>
+      <a class="btn btn-outline-secondary" href="{{ payroll.get_absolute_url }}">
+        <i class="bi bi-card-list me-1"></i>Details
+      </a>
+      <a class="btn btn-outline-secondary" href="{% url 'payroll:list' %}">
+        <i class="bi bi-arrow-left me-1"></i>All payslips
+      </a>
+    </div>
+  </div>
+{% endblock %}
+
+{% block content %}
+  <article class="payslip-sheet" aria-label="Payslip for {{ payroll.period_label }}">
+
+    {% if payroll.is_draft %}
+      <div class="payslip-draft">DRAFT &ndash; not final, do not issue to the employee</div>
+    {% endif %}
+
+    <header class="payslip-header">
+      <div class="payslip-company">{{ company.name }}</div>
+      {% if company.address %}<div class="text-body-secondary">{{ company.address }}</div>{% endif %}
+      <div class="mt-2 fw-semibold">Payslip for {{ payroll.period_label }}</div>
+    </header>
+
+    <section class="payslip-info" aria-label="Employee details">
+      <div><span class="label">Employee name</span><span class="value">{{ employee.full_name }}</span></div>
+      <div><span class="label">Employee ID</span><span class="value">{{ employee.employee_id }}</span></div>
+      <div><span class="label">Department</span><span class="value">{{ employee.department.name }}</span></div>
+
+      <div><span class="label">Designation</span><span class="value">{{ employee.designation }}</span></div>
+      <div><span class="label">Date of joining</span><span class="value">{{ employee.date_of_joining|date:"d M Y" }}</span></div>
+      <div><span class="label">PAN</span><span class="value">{{ employee.pan_number|default:"-" }}</span></div>
+
+      <div><span class="label">Bank</span><span class="value">{{ employee.bank_name|default:"-" }}</span></div>
+      <div><span class="label">Account no.</span><span class="value">{{ masked_account|default:"-" }}</span></div>
+      <div><span class="label">Payslip no.</span><span class="value">{{ payroll.payslip_number }}</span></div>
+
+      <div><span class="label">Pay period</span><span class="value">{{ payroll.period_label }}</span></div>
+      <div><span class="label">Working days</span><span class="value">{{ payroll.working_days }}</span></div>
+      <div>
+        <span class="label">Paid days / loss-of-pay days</span>
+        <span class="value">{{ payroll.paid_days|floatformat:"-1" }} / {{ payroll.lop_days|floatformat:"-1" }}</span>
+      </div>
+    </section>
+
+    <section class="payslip-grid" aria-label="Earnings and deductions">
+      <table class="table table-bordered table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">Earnings</th><th scope="col" class="text-end">Amount</th></tr>
+        </thead>
+        <tbody>
+          {% for label, amount in payroll.earning_lines %}
+            <tr><td>{{ label }}</td><td class="text-end">{{ amount|inr }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="fw-semibold">
+            <td>Gross earnings</td>
+            <td class="text-end">{{ payroll.gross_earnings|inr }}</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <table class="table table-bordered table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr><th scope="col">Deductions</th><th scope="col" class="text-end">Amount</th></tr>
+        </thead>
+        <tbody>
+          {% for label, amount in payroll.deduction_lines %}
+            <tr><td>{{ label }}</td><td class="text-end">{{ amount|inr }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr class="fw-semibold">
+            <td>Total deductions</td>
+            <td class="text-end">{{ payroll.total_deductions|inr }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </section>
+
+    <section class="d-flex justify-content-between align-items-center border border-2 rounded p-3 mb-3">
+      <div>
+        <div class="fs-5 fw-bold">Net pay</div>
+        <div class="small text-body-secondary">Gross earnings minus total deductions</div>
+      </div>
+      <div class="fs-3 fw-bold">{{ payroll.net_salary|inr }}</div>
+    </section>
+
+    <p class="mb-1">
+      {% if payroll.is_paid %}
+        <strong>Paid on {{ payroll.paid_on|date:"d M Y" }}</strong>{% if payroll.payment_reference %} (reference: {{ payroll.payment_reference }}){% endif %}
+      {% else %}
+        <strong>Payment pending</strong>
+      {% endif %}
+    </p>
+
+    {% if payroll.notes %}
+      <p class="mb-1"><span class="text-body-secondary">Note:</span> {{ payroll.notes }}</p>
+    {% endif %}
+
+    <p class="text-center small text-body-secondary mt-4 mb-0">
+      This is a computer-generated payslip and does not need a signature.
+    </p>
+  </article>
+{% endblock %}

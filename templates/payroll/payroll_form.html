@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  {% if payroll %}
+    <a class="btn btn-outline-secondary" href="{{ payroll.get_absolute_url }}">
+      <i class="bi bi-arrow-left me-1"></i>Back to payroll
+    </a>
+  {% else %}
+    <a class="btn btn-outline-secondary" href="{% url 'payroll:list' %}">
+      <i class="bi bi-arrow-left me-1"></i>Back to payroll
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% if payroll %}
+
+  {# =============================== ADJUST A DRAFT =============================== #}
+  <div class="row g-3">
+
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            {# "Deductions are more than the earnings" and similar refusals arrive here #}
+            {% if form.errors %}
+              <div class="alert alert-danger" role="alert">
+                <i class="bi bi-exclamation-octagon-fill me-2"></i>The payroll could not be updated.
+                {% for error in form.non_field_errors %}<div class="mt-1">{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="{{ form.other_allowances.id_for_label }}" class="form-label">Other allowances</label>
+                <div class="input-group">
+                  <span class="input-group-text">&#8377;</span>
+                  {{ form.other_allowances }}
+                </div>
+                <div class="form-text">{{ form.other_allowances.help_text }}</div>
+                {% for error in form.other_allowances.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-md-6">
+                <label for="{{ form.bonus.id_for_label }}" class="form-label">Bonus</label>
+                <div class="input-group">
+                  <span class="input-group-text">&#8377;</span>
+                  {{ form.bonus }}
+                </div>
+                <div class="form-text">{{ form.bonus.help_text }}</div>
+                {% for error in form.bonus.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-md-6">
+                <label for="{{ form.tds.id_for_label }}" class="form-label">Income tax (TDS)</label>
+                <div class="input-group">
+                  <span class="input-group-text">&#8377;</span>
+                  {{ form.tds }}
+                </div>
+                {% for error in form.tds.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-md-6">
+                <label for="{{ form.other_deductions.id_for_label }}" class="form-label">Other deductions</label>
+                <div class="input-group">
+                  <span class="input-group-text">&#8377;</span>
+                  {{ form.other_deductions }}
+                </div>
+                <div class="form-text">{{ form.other_deductions.help_text }}</div>
+                {% for error in form.other_deductions.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-12">
+                <div class="form-check">
+                  {{ form.count_unmarked_as_absent }}
+                  <label class="form-check-label" for="{{ form.count_unmarked_as_absent.id_for_label }}">
+                    {{ form.count_unmarked_as_absent.label }}
+                  </label>
+                </div>
+                <div class="form-text">{{ form.count_unmarked_as_absent.help_text }}</div>
+                {% for error in form.count_unmarked_as_absent.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-12">
+                <label for="{{ form.notes.id_for_label }}" class="form-label">Note</label>
+                {{ form.notes }}
+                <div class="form-text">Optional, up to 500 characters. It prints on the payslip.</div>
+                {% for error in form.notes.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg me-1"></i>Save and recalculate
+              </button>
+              <a href="{{ payroll.get_absolute_url }}" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Current figures</h2></div>
+        <div class="card-body">
+          <dl class="row gy-2 mb-0 detail-list">
+            <dt class="col-5">Employee</dt>
+            <dd class="col-7 mb-0">
+              {{ payroll.employee.full_name }}
+              <div class="small text-body-secondary">{{ payroll.employee.employee_id }}</div>
+            </dd>
+
+            <dt class="col-5">Period</dt>
+            <dd class="col-7 mb-0">{{ payroll.period_label }}</dd>
+
+            <dt class="col-5">Paid days</dt>
+            <dd class="col-7 mb-0">
+              {{ payroll.paid_days|floatformat:"-1" }} / {{ payroll.working_days }}
+              {% if payroll.lop_days %}<span class="text-danger">({{ payroll.lop_days|floatformat:"-1" }} loss of pay)</span>{% endif %}
+            </dd>
+
+            <dt class="col-5">Gross</dt>
+            <dd class="col-7 mb-0">{{ payroll.gross_earnings|inr }}</dd>
+
+            <dt class="col-5">Deductions</dt>
+            <dd class="col-7 mb-0">{{ payroll.total_deductions|inr }}</dd>
+
+            <dt class="col-5">Net salary</dt>
+            <dd class="col-7 mb-0 fw-bold">{{ payroll.net_salary|inr }}</dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Good to know</h2></div>
+        <div class="card-body small">
+          <ul class="ps-3 mb-0">
+            <li class="mb-1">Saving recalculates the <strong>whole</strong> payroll from the latest attendance, approved leave and the employee's <strong>current</strong> basic salary, not only these fields.</li>
+            <li class="mb-1">Other allowances are prorated with the rest of the salary when there is loss of pay. The bonus is not.</li>
+            <li class="mb-1">TDS and other deductions are taken exactly as entered.</li>
+            <li class="mb-1">If the deductions would be more than the earnings, saving is refused.</li>
+            <li>Only a draft can be adjusted. Paid payroll is locked.</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+{% else %}
+
+  {# =============================== GENERATE =============================== #}
+  <div class="row g-3">
+
+    <div class="col-lg-7">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            {# Refusals from the calculation (no salary, month not finished, already exists) arrive here #}
+            {% if form.errors %}
+              <div class="alert alert-danger" role="alert">
+                <i class="bi bi-exclamation-octagon-fill me-2"></i>Payroll could not be generated.
+                {% for error in form.non_field_errors %}<div class="mt-1">{{ error }}</div>{% endfor %}
+              </div>
+            {% endif %}
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="{{ form.month.id_for_label }}" class="form-label">
+                  Month <span class="text-danger">*</span>
+                </label>
+                {{ form.month }}
+                <div class="form-text">{{ form.month.help_text }}</div>
+                {% for error in form.month.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-12">
+                <label for="{{ form.employee.id_for_label }}" class="form-label">Employee</label>
+                {{ form.employee }}
+                <div class="form-text">
+                  Leave on <em>All eligible employees</em> to generate for everyone who was employed in that
+                  month and has no payroll yet.
+                </div>
+                {% for error in form.employee.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-12">
+                <label for="{{ form.department.id_for_label }}" class="form-label">Department</label>
+                {{ form.department }}
+                <div class="form-text">{{ form.department.help_text }}</div>
+                {% for error in form.department.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+
+              <div class="col-12">
+                <div class="form-check">
+                  {{ form.count_unmarked_as_absent }}
+                  <label class="form-check-label" for="{{ form.count_unmarked_as_absent.id_for_label }}">
+                    {{ form.count_unmarked_as_absent.label }}
+                  </label>
+                </div>
+                <div class="form-text">{{ form.count_unmarked_as_absent.help_text }}</div>
+                {% for error in form.count_unmarked_as_absent.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-calculator me-1"></i>Generate draft payroll
+              </button>
+              <a href="{% url 'payroll:list' %}" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">How it works</h2></div>
+        <div class="card-body small">
+          <ol class="ps-3 mb-0">
+            <li class="mb-2"><strong>Generate.</strong> Each employee gets a <em>draft</em> payroll built from their basic salary, attendance and approved leave. Nothing is visible to employees yet.</li>
+            <li class="mb-2"><strong>Review and adjust.</strong> Add a bonus, other allowances, TDS or other deductions, or fix attendance and press Recalculate.</li>
+            <li class="mb-2"><strong>Mark as paid.</strong> This locks the payroll and makes the payslip visible to the employee.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Good to know</h2></div>
+        <div class="card-body small">
+          <ul class="ps-3 mb-0">
+            <li class="mb-1">Only months that have already ended can be generated, so attendance is final.</li>
+            <li class="mb-1">There is one payroll per employee per month. Anyone who already has one is skipped.</li>
+            <li class="mb-1">An employee with no basic salary, or whose deductions would exceed their earnings, is skipped and listed in the result message.</li>
+            <li class="mb-1">New joiners and leavers are prorated automatically for their first and last month.</li>
+            <li>Working days with no attendance record are not deducted unless you tick the box. Public holidays have no record, so leave it unticked unless attendance is complete.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if not payroll %}
+<script>
+  (function () {
+    // The department filter is ignored when one employee is chosen, so switch it off
+    var employee = document.getElementById("{{ form.employee.id_for_label }}");
+    var department = document.getElementById("{{ form.department.id_for_label }}");
+    if (!employee || !department) { return; }
+
+    function sync() { department.disabled = employee.value !== ""; }
+    employee.addEventListener("change", sync);
+    sync();
+  })();
+</script>
+{% endif %}
+{% endblock %}

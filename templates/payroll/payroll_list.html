@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block title %}{% if can_manage %}Payroll{% else %}My payslips{% endif %} | {{ SITE_SHORT_NAME|default:"EEMS" }}{% endblock %}
+
+{# HR sees all payroll; everyone else sees only their own paid payslips, so the heading changes #}
+{% block page_header %}
+  <div class="page-header">
+    <div>
+      <h1 class="h3 mb-0">{% if can_manage %}Payroll{% else %}My payslips{% endif %}</h1>
+      {% if filter_month %}<div class="text-body-secondary">{{ filter_month|date:"F Y" }}</div>{% endif %}
+    </div>
+    {% if can_manage %}
+      <div class="d-flex flex-wrap gap-2">
+        {# Same filters as the page, so the CSV matches what is on screen #}
+        <a class="btn btn-outline-secondary"
+           href="{% url 'payroll:export' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">
+          <i class="bi bi-download me-1"></i>Export CSV
+        </a>
+        <a class="btn btn-primary" href="{% url 'payroll:generate' %}">
+          <i class="bi bi-calculator me-1"></i>Generate payroll
+        </a>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% block content %}
+
+  {% if not can_manage %}
+    <div class="alert alert-secondary py-2 small">
+      <i class="bi bi-info-circle me-2"></i>
+      A payslip appears here after HR has marked that month as paid.
+    </div>
+  {% endif %}
+
+  {# ---------- Filters ---------- #}
+  <form method="get" class="card shadow-sm mb-3">
+    <div class="card-body">
+
+      {% if filter_form.errors %}
+        <div class="alert alert-warning py-2 small" role="alert">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>
+          The filters could not be applied, so everything you can see is listed.
+        </div>
+      {% endif %}
+
+      <div class="row g-2 align-items-end">
+        {% if can_manage %}
+          <div class="col-12 col-lg-3">
+            <label for="{{ filter_form.q.id_for_label }}" class="form-label small mb-1">{{ filter_form.q.label }}</label>
+            {{ filter_form.q }}
+          </div>
+        {% endif %}
+        <div class="col-6 col-lg-2">
+          <label for="{{ filter_form.month.id_for_label }}" class="form-label small mb-1">Month</label>
+          {{ filter_form.month }}
+          {% for error in filter_form.month.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+        {% if can_manage %}
+          <div class="col-6 col-lg-3">
+            <label for="{{ filter_form.department.id_for_label }}" class="form-label small mb-1">{{ filter_form.department.label }}</label>
+            {{ filter_form.department }}
+          </div>
+          <div class="col-6 col-lg-2">
+            <label for="{{ filter_form.status.id_for_label }}" class="form-label small mb-1">{{ filter_form.status.label }}</label>
+            {{ filter_form.status }}
+          </div>
+        {% endif %}
+        <div class="col-auto d-flex gap-2">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-search me-1"></i>Apply
+          </button>
+          <a class="btn btn-outline-secondary" href="{% url 'payroll:list' %}">Reset</a>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  {# ---------- Pay a whole month at once (HR / Admin) ---------- #}
+  {% if bulk_pay_form %}
+    {% if request.GET.q or request.GET.department %}
+      {# The bulk action covers the whole month, so it is hidden while the list is narrowed down #}
+      <div class="alert alert-secondary py-2 small">
+        <i class="bi bi-info-circle me-2"></i>
+        {{ draft_count }} draft{{ draft_count|pluralize }} in this view. Marking a month as paid applies to
+        <strong>every</strong> draft of that month, so clear the search and department filter to use it.
+      </div>
+    {% else %}
+      <div class="card shadow-sm border-warning mb-3">
+        <div class="card-body">
+          <form method="post" action="{% url 'payroll:bulk_mark_paid' %}"
+                data-confirm="Mark all {{ draft_count }} draft payroll(s) of {{ filter_month|date:'F Y' }} as paid? Paid payroll is locked and becomes visible to the employees.">
+            {% csrf_token %}
+            {# Hidden fields written by hand: the form's own month field would share an id with the filter above #}
+            <input type="hidden" name="year" value="{{ filter_month.year|stringformat:'d' }}">
+            <input type="hidden" name="month" value="{{ filter_month.month|stringformat:'d' }}">
+
+            <div class="row g-2 align-items-end">
+              <div class="col-12 col-lg-4">
+                <div class="fw-semibold">
+                  <i class="bi bi-hourglass-split me-1"></i>
+                  {{ draft_count }} draft{{ draft_count|pluralize }} waiting for payment
+                </div>
+                <div class="small text-body-secondary">Marks every draft of {{ filter_month|date:"F Y" }} as paid.</div>
+              </div>
+              <div class="col-6 col-lg-2">
+                <label for="bulk-paid-on" class="form-label small mb-1">Payment date</label>
+                <input type="date" name="paid_on" id="bulk-paid-on" class="form-control" required
+                       value="{% now 'Y-m-d' %}" max="{% now 'Y-m-d' %}">
+              </div>
+              <div class="col-6 col-lg-3">
+                <label for="bulk-reference" class="form-label small mb-1">Reference (optional)</label>
+                <input type="text" name="payment_reference" id="bulk-reference" class="form-control"
+                       maxlength="100" placeholder="Bank batch reference">
+              </div>
+              <div class="col-12 col-lg-auto">
+                <button type="submit" class="btn btn-success w-100">
+                  <i class="bi bi-check2-all me-1"></i>Mark {{ draft_count }} as paid
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+  {% endif %}
+
+  {# ---------- Totals for everything the filters match (HR / Admin) ---------- #}
+  {% if can_manage %}
+    <div class="row row-cols-2 row-cols-lg-4 g-2 mb-3">
+      <div class="col">
+        <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+          <div class="small text-body-secondary">Payslips</div>
+          <div class="fs-4 fw-bold">{{ totals.count }}</div>
+        </div></div>
+      </div>
+      <div class="col">
+        <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+          <div class="small text-body-secondary">Gross earnings</div>
+          <div class="fs-5 fw-bold">{{ totals.gross|inr }}</div>
+        </div></div>
+      </div>
+      <div class="col">
+        <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+          <div class="small text-body-secondary">Deductions</div>
+          <div class="fs-5 fw-bold text-danger">{{ totals.deductions|inr }}</div>
+        </div></div>
+      </div>
+      <div class="col">
+        <div class="card shadow-sm h-100"><div class="card-body py-2 px-3">
+          <div class="small text-body-secondary">Net payout</div>
+          <div class="fs-5 fw-bold text-success">{{ totals.net|inr }}</div>
+        </div></div>
+      </div>
+    </div>
+  {% endif %}
+
+  {# ---------- Payslips ---------- #}
+  <div class="card shadow-sm">
+    <div class="card-header bg-body">
+      <span class="fw-semibold">
+        {{ page_obj.paginator.count }} payslip{{ page_obj.paginator.count|pluralize }}
+      </span>
+      {% if can_manage %}
+        <span class="small text-body-secondary ms-2">The totals above cover all of them, not just this page.</span>
+      {% endif %}
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Period</th>
+            {% if can_manage %}<th scope="col">Employee</th>{% endif %}
+            <th scope="col" class="d-none d-lg-table-cell">Paid / working days</th>
+            <th scope="col" class="text-end d-none d-md-table-cell">Gross</th>
+            <th scope="col" class="text-end d-none d-xl-table-cell">Deductions</th>
+            <th scope="col" class="text-end">Net</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for payroll in payrolls %}
+            <tr>
+              <td>
+                <a class="fw-semibold text-decoration-none" href="{{ payroll.get_absolute_url }}">{{ payroll.period_label }}</a>
+                <div class="small text-body-secondary">{{ payroll.payslip_number }}</div>
+              </td>
+              {% if can_manage %}
+                <td>
+                  <a class="text-decoration-none" href="{{ payroll.employee.get_absolute_url }}">{{ payroll.employee.full_name }}</a>
+                  <div class="small text-body-secondary">{{ payroll.employee.employee_id }} &middot; {{ payroll.employee.department.name }}</div>
+                </td>
+              {% endif %}
+              <td class="d-none d-lg-table-cell text-nowrap">
+                {{ payroll.paid_days|floatformat:"-1" }} / {{ payroll.working_days }}
+                {% if payroll.lop_days %}
+                  <div class="small text-danger">{{ payroll.lop_days|floatformat:"-1" }} loss of pay</div>
+                {% endif %}
+              </td>
+              <td class="text-end d-none d-md-table-cell">{{ payroll.gross_earnings|inr }}</td>
+              <td class="text-end d-none d-xl-table-cell">{{ payroll.total_deductions|inr }}</td>
+              <td class="text-end fw-semibold">{{ payroll.net_salary|inr }}</td>
+              <td>
+                <span class="badge text-bg-{{ payroll.status|status_badge }}">{{ payroll.get_status_display }}</span>
+                {% if payroll.paid_on %}
+                  <div class="small text-body-secondary">{{ payroll.paid_on|date:"d M Y" }}</div>
+                {% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary" href="{{ payroll.get_absolute_url }}" title="View details">
+                  <i class="bi bi-eye"></i><span class="visually-hidden">View details of {{ payroll.period_label }}</span>
+                </a>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'payroll:payslip' payroll.pk %}" title="Payslip">
+                  <i class="bi bi-receipt"></i><span class="visually-hidden">Open the payslip for {{ payroll.period_label }}</span>
+                </a>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'payroll:payslip_pdf' payroll.pk %}" title="Download PDF">
+                  <i class="bi bi-file-earmark-pdf"></i><span class="visually-hidden">Download the PDF for {{ payroll.period_label }}</span>
+                </a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="{% if can_manage %}8{% else %}7{% endif %}" class="text-center text-body-secondary py-5">
+                <i class="bi bi-cash-stack fs-1 d-block mb-2"></i>
+                {% if request.GET %}
+                  No payroll matches these filters.
+                  <div class="mt-2"><a href="{% url 'payroll:list' %}">Clear the filters</a></div>
+                {% elif can_manage %}
+                  No payroll has been generated yet.
+                  <div class="mt-2"><a href="{% url 'payroll:generate' %}">Generate payroll for a finished month</a></div>
+                {% else %}
+                  You have no payslips yet. They appear here once HR has marked a month as paid.
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% include "includes/pagination.html" %}
+
+{% endblock %}

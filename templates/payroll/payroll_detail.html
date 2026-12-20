@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+{% load core_tags %}
+
+{% block header_actions %}
+  <a class="btn btn-outline-secondary" href="{% url 'payroll:list' %}">
+    <i class="bi bi-arrow-left me-1"></i>{% if can_manage %}All payroll{% else %}My payslips{% endif %}
+  </a>
+  <a class="btn btn-outline-primary" href="{% url 'payroll:payslip' payroll.pk %}">
+    <i class="bi bi-receipt me-1"></i>Payslip
+  </a>
+  <a class="btn btn-outline-primary" href="{% url 'payroll:payslip_pdf' payroll.pk %}">
+    <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+  </a>
+  {% if can_edit %}
+    <a class="btn btn-primary" href="{% url 'payroll:adjust' payroll.pk %}">
+      <i class="bi bi-sliders me-1"></i>Adjust
+    </a>
+    <form method="post" action="{% url 'payroll:recalculate' payroll.pk %}"
+          data-confirm="Recalculate this payroll from the latest attendance, approved leave and the employee's current salary? Your adjustments (bonus, TDS and so on) are kept.">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-repeat me-1"></i>Recalculate
+      </button>
+    </form>
+  {% endif %}
+  {% if can_delete %}
+    <form method="post" action="{% url 'payroll:delete' payroll.pk %}"
+          data-confirm="Delete this draft payroll? It can be generated again later.">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-danger">
+        <i class="bi bi-trash me-1"></i>Delete draft
+      </button>
+    </form>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% with emp=payroll.employee %}
+
+  {# ---------- Where the payroll stands ---------- #}
+  {% if payroll.is_paid %}
+    <div class="alert alert-success d-flex align-items-start gap-2">
+      <i class="bi bi-check-circle-fill"></i>
+      <div>
+        <strong>Paid on {{ payroll.paid_on|date:"d M Y" }}</strong>{% if payroll.payment_reference %} (reference {{ payroll.payment_reference }}){% endif %}.
+        {% if can_manage %}This payroll is locked. Only an administrator can reopen it, from the Django admin.{% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning d-flex align-items-start gap-2">
+      <i class="bi bi-hourglass-split"></i>
+      <div>
+        <strong>Draft.</strong> The figures can still change, and the employee cannot see this payslip until it is marked as paid.
+      </div>
+    </div>
+  {% endif %}
+
+  {# Days with no attendance record at all, which HR should look at before paying #}
+  {% if can_edit and payroll.unmarked_days %}
+    {% if payroll.count_unmarked_as_absent %}
+      <div class="alert alert-info py-2 small">
+        <i class="bi bi-info-circle-fill me-2"></i>
+        {{ payroll.unmarked_days }} working day{{ payroll.unmarked_days|pluralize }} with no attendance record
+        {{ payroll.unmarked_days|pluralize:"was,were" }} counted as absent (loss of pay).
+        There is no holiday calendar, so a public holiday without a record is deducted too.
+      </div>
+    {% else %}
+      <div class="alert alert-warning py-2 small">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>
+        {{ payroll.unmarked_days }} working day{{ payroll.unmarked_days|pluralize }} in this month
+        {{ payroll.unmarked_days|pluralize:"has,have" }} no attendance record and
+        {{ payroll.unmarked_days|pluralize:"was,were" }} <strong>not deducted</strong>.
+        Add the missing records (or use <em>Mark absentees</em> in Attendance), then press Recalculate.
+      </div>
+    {% endif %}
+  {% endif %}
+
+  <div class="row g-3">
+
+    {# ================= Salary and attendance ================= #}
+    <div class="col-lg-8">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body d-flex justify-content-between align-items-center">
+          <h2 class="h6 mb-0">Salary for {{ payroll.period_label }}</h2>
+          <span class="small text-body-secondary">{{ payroll.payslip_number }}</span>
+        </div>
+        <div class="card-body">
+          <div class="row g-4">
+
+            <div class="col-md-6">
+              <h3 class="h6 text-success-emphasis">Earnings</h3>
+              <table class="table table-sm align-middle mb-0">
+                <tbody>
+                  {% for label, amount in payroll.earning_lines %}
+                    <tr><td>{{ label }}</td><td class="text-end">{{ amount|inr }}</td></tr>
+                  {% endfor %}
+                </tbody>
+                <tfoot>
+                  <tr class="fw-semibold">
+                    <td>Gross earnings</td>
+                    <td class="text-end">{{ payroll.gross_earnings|inr }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div class="col-md-6">
+              <h3 class="h6 text-danger-emphasis">Deductions</h3>
+              <table class="table table-sm align-middle mb-0">
+                <tbody>
+                  {% for label, amount in payroll.deduction_lines %}
+                    <tr><td>{{ label }}</td><td class="text-end">{{ amount|inr }}</td></tr>
+                  {% endfor %}
+                </tbody>
+                <tfoot>
+                  <tr class="fw-semibold">
+                    <td>Total deductions</td>
+                    <td class="text-end">{{ payroll.total_deductions|inr }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center rounded border bg-body-tertiary p-3 mt-4">
+            <div>
+              <div class="fw-semibold">Net salary</div>
+              <div class="small text-body-secondary">Gross earnings minus total deductions</div>
+            </div>
+            <div class="fs-4 fw-bold">{{ payroll.net_salary|inr }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Attendance used for this payroll</h2></div>
+        <div class="card-body">
+          <dl class="row gy-2 mb-0 detail-list">
+            <dt class="col-sm-5">Working days in the month</dt>
+            <dd class="col-sm-7 mb-0">{{ payroll.working_days }} <span class="text-body-secondary">(Monday to Friday)</span></dd>
+
+            <dt class="col-sm-5">Paid days</dt>
+            <dd class="col-sm-7 mb-0"><strong>{{ payroll.paid_days|floatformat:"-1" }}</strong></dd>
+
+            <dt class="col-sm-5">Loss-of-pay days</dt>
+            <dd class="col-sm-7 mb-0">
+              <strong class="{% if payroll.lop_days %}text-danger{% endif %}">{{ payroll.lop_days|floatformat:"-1" }}</strong>
+              <div class="small text-body-secondary">
+                Working days minus paid days. It also covers working days before joining or after leaving.
+              </div>
+            </dd>
+
+            <dt class="col-sm-5">Absent days</dt>
+            <dd class="col-sm-7 mb-0">{{ payroll.absent_days }}</dd>
+
+            <dt class="col-sm-5">Half days</dt>
+            <dd class="col-sm-7 mb-0">{{ payroll.half_days }} <span class="text-body-secondary">(each counts as 0.5 of loss of pay)</span></dd>
+
+            <dt class="col-sm-5">Approved unpaid leave</dt>
+            <dd class="col-sm-7 mb-0">{{ payroll.unpaid_leave_days }}</dd>
+
+            <dt class="col-sm-5">Days with no record</dt>
+            <dd class="col-sm-7 mb-0">
+              {{ payroll.unmarked_days }}
+              {% if payroll.unmarked_days %}
+                <span class="text-body-secondary">
+                  ({% if payroll.count_unmarked_as_absent %}counted as loss of pay{% else %}not deducted{% endif %})
+                </span>
+              {% endif %}
+            </dd>
+          </dl>
+        </div>
+      </div>
+
+      {% if payroll.notes %}
+        <div class="card shadow-sm mb-3">
+          <div class="card-header bg-body"><h2 class="h6 mb-0">Note</h2></div>
+          <div class="card-body">{{ payroll.notes|linebreaksbr }}</div>
+        </div>
+      {% endif %}
+
+    </div>
+
+    {# ================= Employee and payment ================= #}
+    <div class="col-lg-4">
+
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Employee</h2></div>
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-3 mb-3">
+            {% if emp.photo %}
+              <img src="{{ emp.photo.url }}" alt="" class="avatar-sm rounded-circle">
+            {% else %}
+              <span class="avatar-sm avatar-sm-initials rounded-circle" aria-hidden="true">{{ emp.initials }}</span>
+            {% endif %}
+            <div>
+              <a class="fw-semibold text-decoration-none" href="{{ emp.get_absolute_url }}">{{ emp.full_name }}</a>
+              <div class="small text-body-secondary">{{ emp.employee_id }}</div>
+            </div>
+          </div>
+
+          <dl class="row gy-2 mb-0 detail-list">
+            <dt class="col-5">Department</dt>
+            <dd class="col-7 mb-0">{{ emp.department.name }}</dd>
+
+            <dt class="col-5">Designation</dt>
+            <dd class="col-7 mb-0">{{ emp.designation }}</dd>
+
+            <dt class="col-5">Joined</dt>
+            <dd class="col-7 mb-0">{{ emp.date_of_joining|date:"d M Y" }}</dd>
+
+            <dt class="col-5">PAN</dt>
+            <dd class="col-7 mb-0">{{ emp.pan_number|default:"-" }}</dd>
+
+            <dt class="col-5">Bank</dt>
+            <dd class="col-7 mb-0">{{ emp.bank_name|default:"-" }}</dd>
+
+            <dt class="col-5">Account</dt>
+            <dd class="col-7 mb-0">{{ masked_account|default:"-" }}</dd>
+          </dl>
+
+          {% if can_manage %}
+            <hr>
+            <a class="small" href="{% url 'payroll:list' %}?q={{ emp.employee_id|urlencode }}">
+              All payroll for {{ emp.first_name }}
+            </a>
+          {% endif %}
+        </div>
+      </div>
+
+      {# ---------- Payment ---------- #}
+      <div class="card shadow-sm mb-3">
+        <div class="card-header bg-body"><h2 class="h6 mb-0">Payment</h2></div>
+        <div class="card-body">
+          {% if payroll.is_paid %}
+            <dl class="row gy-2 mb-0 detail-list">
+              <dt class="col-5">Status</dt>
+              <dd class="col-7 mb-0"><span class="badge text-bg-success">Paid</span></dd>
+
+              <dt class="col-5">Paid on</dt>
+              <dd class="col-7 mb-0">{{ payroll.paid_on|date:"d M Y" }}</dd>
+
+              <dt class="col-5">Reference</dt>
+              <dd class="col-7 mb-0">{{ payroll.payment_reference|default:"-" }}</dd>
+            </dl>
+          {% elif can_mark_paid %}
+            <form method="post" action="{% url 'payroll:mark_paid' payroll.pk %}"
+                  data-confirm="Mark this payroll as paid? The employee will be able to see the payslip, and it can no longer be changed.">
+              {% csrf_token %}
+              <div class="mb-3">
+                <label for="paid-on" class="form-label">Payment date</label>
+                <input type="date" name="paid_on" id="paid-on" class="form-control" required
+                       value="{% now 'Y-m-d' %}" max="{% now 'Y-m-d' %}">
+              </div>
+              <div class="mb-3">
+                <label for="payment-reference" class="form-label">
+                  Payment reference <span class="text-body-secondary">(optional)</span>
+                </label>
+                <input type="text" name="payment_reference" id="payment-reference" class="form-control"
+                       maxlength="100" placeholder="Bank transfer or batch reference">
+              </div>
+              <button type="submit" class="btn btn-success w-100">
+                <i class="bi bi-check-lg me-1"></i>Mark as paid
+              </button>
+              <p class="small text-body-secondary mt-2 mb-0">
+                Once paid, the employee can see the payslip and this payroll is locked.
+              </p>
+            </form>
+          {% else %}
+            <span class="badge text-bg-secondary">Payment pending</span>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if can_manage %}
+        <p class="small text-body-secondary">
+          Generated {{ payroll.created_at|date:"d M Y, H:i" }}{% if payroll.created_by %} by {{ payroll.created_by }}{% endif %}
+          &middot; last updated {{ payroll.updated_at|date:"d M Y, H:i" }}{% if payroll.updated_by %} by {{ payroll.updated_by }}{% endif %}
+        </p>
+      {% endif %}
+
+    </div>
+  </div>
+
+{% endwith %}
+{% endblock %}
