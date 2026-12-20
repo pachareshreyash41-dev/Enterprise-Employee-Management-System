@@ -1,0 +1,72 @@
+<nav class="navbar navbar-expand app-navbar sticky-top bg-body border-bottom">
+  <div class="container-fluid">
+    {% if user.is_authenticated %}
+      <button class="btn btn-outline-secondary d-lg-none me-2" type="button"
+              data-bs-toggle="offcanvas" data-bs-target="#appSidebar"
+              aria-controls="appSidebar" aria-label="Open navigation menu">
+        <i class="bi bi-list"></i>
+      </button>
+    {% endif %}
+
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'dashboard' %}">
+      <i class="bi bi-people-fill text-primary"></i>
+      <span>{{ SITE_SHORT_NAME|default:"EEMS" }}</span>
+    </a>
+
+    <ul class="navbar-nav ms-auto align-items-center">
+      {% if user.is_authenticated %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#"
+             role="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-person-circle fs-5"></i>
+            <span class="d-none d-sm-inline">{{ user.get_full_name|default:user.username }}</span>
+          </a>
+          <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li class="px-3 py-2">
+              <div class="fw-semibold">{{ user.get_full_name|default:user.username }}</div>
+              <div class="small text-body-secondary">{{ user.email }}</div>
+              <span class="badge text-bg-primary mt-1">{{ user.get_role_display }}</span>
+            </li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              <a class="dropdown-item" href="{% url 'employees:me' %}">
+                <i class="bi bi-person-vcard me-2"></i>My employee profile
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="{% url 'accounts:profile' %}">
+                <i class="bi bi-person-gear me-2"></i>My account
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="{% url 'accounts:profile_edit' %}">
+                <i class="bi bi-pencil-square me-2"></i>Edit profile
+              </a>
+            </li>
+            <li>
+              <a class="dropdown-item" href="{% url 'accounts:password_change' %}">
+                <i class="bi bi-key me-2"></i>Change password
+              </a>
+            </li>
+            <li><hr class="dropdown-divider"></li>
+            <li>
+              {# Django 5+ accepts POST only for logout #}
+              <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="dropdown-item text-danger">
+                  <i class="bi bi-box-arrow-right me-2"></i>Log out
+                </button>
+              </form>
+            </li>
+          </ul>
+        </li>
+      {% else %}
+        <li class="nav-item">
+          <a class="btn btn-primary btn-sm" href="{% url 'login' %}">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Sign in
+          </a>
+        </li>
+      {% endif %}
+    </ul>
+  </div>
+</nav>

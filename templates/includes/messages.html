@@ -1,0 +1,13 @@
+{% if messages %}
+  <div class="messages-container">
+    {% for message in messages %}
+      <div class="alert alert-{% if message.level_tag == 'debug' or not message.level_tag %}secondary{% else %}{{ message.level_tag }}{% endif %} alert-dismissible fade show d-flex align-items-start gap-2"
+           role="alert"
+           {% if message.level_tag == 'success' or message.level_tag == 'info' %}data-auto-dismiss="6000"{% endif %}>
+        <i class="bi {% if message.level_tag == 'success' %}bi-check-circle-fill{% elif message.level_tag == 'danger' %}bi-exclamation-octagon-fill{% elif message.level_tag == 'warning' %}bi-exclamation-triangle-fill{% else %}bi-info-circle-fill{% endif %}"></i>
+        <div class="flex-grow-1">{{ message }}</div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
