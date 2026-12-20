@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server error | EEMS</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+           background: #f1f3f5; color: #212529; }
+    .box { max-width: 460px; padding: 2rem; text-align: center; }
+    .code { font-size: 5rem; font-weight: 700; line-height: 1; color: #dc3545; }
+    h1 { font-size: 1.6rem; margin: 1rem 0 .5rem; }
+    p { color: #6c757d; line-height: 1.5; }
+    a, button { display: inline-block; margin: .25rem; padding: .5rem 1rem; border-radius: .4rem;
+                border: 1px solid #0d6efd; background: #0d6efd; color: #fff; font-size: 1rem;
+                text-decoration: none; cursor: pointer; }
+    button { background: #fff; color: #0d6efd; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="code">500</div>
+    <h1>Something went wrong</h1>
+    <p>
+      An unexpected error happened on our side, and it has been recorded in the server log.
+      Please try again in a moment. If it keeps happening, contact your administrator.
+    </p>
+    <button type="button" onclick="location.reload()">Try again</button>
+    <a href="/">Home</a>
+  </div>
+</body>
+</html>

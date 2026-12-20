@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bad request | EEMS</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+           background: #f1f3f5; color: #212529; }
+    .box { max-width: 460px; padding: 2rem; text-align: center; }
+    .code { font-size: 5rem; font-weight: 700; line-height: 1; color: #fd7e14; }
+    h1 { font-size: 1.6rem; margin: 1rem 0 .5rem; }
+    p { color: #6c757d; line-height: 1.5; }
+    a, button { display: inline-block; margin: .25rem; padding: .5rem 1rem; border-radius: .4rem;
+                border: 1px solid #0d6efd; background: #0d6efd; color: #fff; font-size: 1rem;
+                text-decoration: none; cursor: pointer; }
+    button { background: #fff; color: #0d6efd; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div class="code">400</div>
+    <h1>Bad request</h1>
+    <p>The server could not understand that request. Please go back and try again.</p>
+    <button type="button" onclick="history.back()">Go back</button>
+    <a href="/">Home</a>
+  </div>
+</body>
+</html>

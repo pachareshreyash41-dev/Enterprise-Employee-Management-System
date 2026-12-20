@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Page not found | {{ SITE_SHORT_NAME|default:"EEMS" }}{% endblock %}
+
+{% block content %}
+  <div class="error-page text-center">
+    <div class="error-code text-primary">404</div>
+    <h1 class="h3 mt-3">Page not found</h1>
+    <p class="text-body-secondary">
+      The page you are looking for does not exist, was moved, or you are not allowed to see it.
+    </p>
+    <div class="d-flex justify-content-center gap-2">
+      <button type="button" class="btn btn-outline-secondary" onclick="history.back()">Go back</button>
+      <a class="btn btn-primary" href="{% url 'dashboard' %}">
+        {% if user.is_authenticated %}Dashboard{% else %}Sign in{% endif %}
+      </a>
+    </div>
+  </div>
+{% endblock %}

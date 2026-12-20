@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Access denied | {{ SITE_SHORT_NAME|default:"EEMS" }}{% endblock %}
+
+{% block content %}
+  <div class="error-page text-center">
+    <div class="error-code text-warning">403</div>
+    <h1 class="h3 mt-3">Access denied</h1>
+    <p class="text-body-secondary">
+      You do not have permission to view this page. If you think this is a mistake,
+      please contact HR or your administrator.
+    </p>
+    <div class="d-flex justify-content-center gap-2">
+      <button type="button" class="btn btn-outline-secondary" onclick="history.back()">Go back</button>
+      <a class="btn btn-primary" href="{% url 'dashboard' %}">
+        {% if user.is_authenticated %}Dashboard{% else %}Sign in{% endif %}
+      </a>
+    </div>
+  </div>
+{% endblock %}
