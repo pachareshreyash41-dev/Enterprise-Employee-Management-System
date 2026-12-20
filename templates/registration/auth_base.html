@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{# Shell for the sign-in and password-reset pages: no navbar, no sidebar, one centred card #}
+{% block navbar %}{% endblock %}
+{% block sidebar %}{% endblock %}
+{% block page_header %}{% endblock %}
+
+{% block content %}
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <i class="bi bi-people-fill"></i>
+        <div class="auth-brand-name">{{ SITE_NAME|default:"Enterprise Employee Management System" }}</div>
+      </div>
+
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+          {% block auth_heading %}{% endblock %}
+          {% block auth_body %}{% endblock %}
+        </div>
+      </div>
+
+      {% block auth_footer %}{% endblock %}
+    </div>
+  </div>
+{% endblock %}

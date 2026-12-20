@@ -1,0 +1,15 @@
+{% extends "registration/auth_base.html" %}
+
+{% block title %}Signed out | {{ SITE_SHORT_NAME|default:"EEMS" }}{% endblock %}
+
+{% block auth_heading %}
+  <div class="text-center mb-3"><i class="bi bi-check-circle fs-1 text-success"></i></div>
+  <h1 class="h4 text-center mb-2">You have been signed out</h1>
+  <p class="text-center text-body-secondary mb-4">
+    Thank you. For your security, close the browser if you are on a shared computer.
+  </p>
+{% endblock %}
+
+{% block auth_body %}
+  <a href="{% url 'login' %}" class="btn btn-primary w-100">Sign in again</a>
+{% endblock %}
