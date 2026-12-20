@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block header_actions %}
+  {% if can_manage %}
+    <a class="btn btn-primary" href="{% url 'departments:create' %}">
+      <i class="bi bi-plus-lg me-1"></i>Add department
+    </a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+  {# ---------- Search ---------- #}
+  <form method="get" class="card shadow-sm mb-3">
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-7 col-lg-5">
+          <label for="department-search" class="form-label small mb-1">Search</label>
+          <input type="search" name="q" id="department-search" value="{{ q }}"
+                 class="form-control" placeholder="Search name, code or head...">
+        </div>
+        <div class="col-auto d-flex gap-2">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-search me-1"></i>Search
+          </button>
+          {% if q %}
+            <a class="btn btn-outline-secondary" href="{% url 'departments:list' %}">Reset</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </form>
+
+  {# ---------- Results ---------- #}
+  <div class="card shadow-sm">
+    <div class="card-header bg-body">
+      <span class="fw-semibold">
+        {{ page_obj.paginator.count }} department{{ page_obj.paginator.count|pluralize }}
+      </span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">Department</th>
+            <th scope="col">Head</th>
+            <th scope="col" class="text-end">Employees</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for department in departments %}
+            <tr>
+              <td>
+                <a class="fw-semibold text-decoration-none" href="{{ department.get_absolute_url }}">{{ department.name }}</a>
+                <span class="badge text-bg-light border ms-1">{{ department.code }}</span>
+                {% if department.description %}
+                  <div class="small text-body-secondary d-none d-md-block">{{ department.description|truncatechars:80 }}</div>
+                {% endif %}
+              </td>
+              <td>
+                {% if department.head %}
+                  {% if can_manage %}
+                    <a class="text-decoration-none" href="{{ department.head.get_absolute_url }}">{{ department.head.full_name }}</a>
+                  {% else %}
+                    {{ department.head.full_name }}
+                  {% endif %}
+                  <div class="small text-body-secondary">{{ department.head.employee_id }}</div>
+                {% else %}
+                  <span class="text-body-secondary">Not assigned</span>
+                {% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                <strong>{{ department.active_count }}</strong>
+                <span class="small text-body-secondary">active</span>
+                {% if department.total_count != department.active_count %}
+                  <div class="small text-body-secondary">{{ department.total_count }} in total</div>
+                {% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary" href="{{ department.get_absolute_url }}" title="View">
+                  <i class="bi bi-eye"></i><span class="visually-hidden">View {{ department.name }}</span>
+                </a>
+                {% if can_manage %}
+                  <a class="btn btn-sm btn-outline-primary" href="{% url 'departments:update' department.pk %}" title="Edit">
+                    <i class="bi bi-pencil"></i><span class="visually-hidden">Edit {{ department.name }}</span>
+                  </a>
+                  {# Only empty departments can be deleted, so the button appears only for those #}
+                  {% if department.total_count == 0 %}
+                    <a class="btn btn-sm btn-outline-danger" href="{% url 'departments:delete' department.pk %}" title="Delete">
+                      <i class="bi bi-trash"></i><span class="visually-hidden">Delete {{ department.name }}</span>
+                    </a>
+                  {% endif %}
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="4" class="text-center text-body-secondary py-5">
+                <i class="bi bi-building fs-1 d-block mb-2"></i>
+                {% if q %}
+                  No departments match "{{ q }}".
+                  <div class="mt-2"><a href="{% url 'departments:list' %}">Clear the search</a></div>
+                {% else %}
+                  No departments yet.
+                  {% if can_manage %}
+                    <div class="mt-2"><a href="{% url 'departments:create' %}">Add the first department</a></div>
+                  {% endif %}
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% include "includes/pagination.html" %}
+
+{% endblock %}

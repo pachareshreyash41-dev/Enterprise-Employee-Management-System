@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block header_actions %}
+  <a class="btn btn-outline-secondary" href="{{ department.get_absolute_url }}">
+    <i class="bi bi-arrow-left me-1"></i>Back to department
+  </a>
+{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-lg-7 col-xl-6">
+      <div class="card shadow-sm">
+        <div class="card-body p-4">
+
+          <div class="mb-4">
+            <div class="fs-5 fw-semibold">
+              {{ department.name }} <span class="badge text-bg-light border">{{ department.code }}</span>
+            </div>
+            <div class="small text-body-secondary">
+              {{ department.active_count }} active &middot; {{ department.total_count }} employee{{ department.total_count|pluralize }} in total
+              {% if department.head %}&middot; head: {{ department.head.full_name }}{% endif %}
+            </div>
+          </div>
+
+          {% if department.total_count %}
+
+            <div class="alert alert-warning">
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>
+              <strong>This department cannot be deleted.</strong>
+              {{ department.total_count }} employee{{ department.total_count|pluralize }}
+              {{ department.total_count|pluralize:"is,are" }} still assigned to it, including inactive and
+              terminated ones, whose records must be kept.
+            </div>
+            <p class="small text-body-secondary">
+              Move each employee to another department first (Edit employee, then change the department),
+              then come back here.
+            </p>
+
+            <div class="d-flex flex-wrap gap-2">
+              <a class="btn btn-primary" href="{% url 'employees:list' %}?department={{ department.pk }}">
+                <i class="bi bi-people me-1"></i>View these employees
+              </a>
+              <a class="btn btn-outline-secondary" href="{{ department.get_absolute_url }}">Back to department</a>
+            </div>
+
+          {% else %}
+
+            <div class="alert alert-danger">
+              <i class="bi bi-exclamation-octagon-fill me-2"></i>
+              <strong>This permanently deletes the {{ department.name }} department.</strong>
+              It has no employees, and this cannot be undone.
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+              <form method="post"
+                    data-confirm="Permanently delete the {{ department.name }} department? This cannot be undone.">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger">
+                  <i class="bi bi-trash me-1"></i>Delete permanently
+                </button>
+              </form>
+              <a class="btn btn-outline-secondary" href="{{ department.get_absolute_url }}">Cancel</a>
+            </div>
+
+          {% endif %}
+
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
